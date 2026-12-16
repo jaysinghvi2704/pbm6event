@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type {
   AdminStatistics,
+  PortalBootstrapResponse,
   PortalEvent,
   RegistrationRecord,
 } from '../types/portal';
@@ -43,6 +44,7 @@ interface AdminOverviewData {
 
 interface AdminDashboardProps {
   supabaseConfigured: boolean;
+  portalData?: PortalBootstrapResponse | null;
   onPortalDataChanged: () => void;
 }
 
@@ -54,6 +56,7 @@ function getIstDateString(isoTimestamp: string): string {
 
 export function AdminDashboard({
   supabaseConfigured,
+  portalData,
   onPortalDataChanged,
 }: AdminDashboardProps) {
   // Token strictly held in React memory (never persisted to localStorage/sessionStorage)
@@ -94,6 +97,11 @@ export function AdminDashboard({
       const res = await fetch('/api/admin/overview', {
         headers: { Authorization: `Bearer ${token}` },
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setOverviewError(`Server returned an invalid response (HTTP ${res.status}).`);
+        return;
+      }
       const data = await res.json();
       if (res.status === 401) {
         setAccessToken(null);
@@ -131,6 +139,11 @@ export function AdminDashboard({
           password: loginPassword,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setLoginError(`Authentication endpoint unavailable (HTTP ${res.status}). Verify Netlify Functions are deployed.`);
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setLoginError(data.error || 'Authentication failed.');
@@ -345,6 +358,9 @@ export function AdminDashboard({
   ]);
 
   if (!accessToken) {
+    const apiUnreachable = portalData?.apiReachable === false;
+    const isConfigured = apiUnreachable ? true : Boolean(portalData?.configured ?? supabaseConfigured);
+
     return (
       <div className="min-h-[calc(100vh-4.25rem)] bg-slate-50 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-8 space-y-6">
@@ -360,16 +376,36 @@ export function AdminDashboard({
             </p>
           </div>
 
-          {!supabaseConfigured && (
-            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-              <p className="font-semibold">Supabase Secrets Not Configured</p>
+          {apiUnreachable ? (
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-2">
+              <p className="font-semibold">Backend API Unreachable</p>
               <p>
-                Add <code className="font-mono">SUPABASE_URL</code>,{' '}
-                <code className="font-mono">SUPABASE_ANON_KEY</code>, and{' '}
-                <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> in Secrets to enable authentication.
+                {portalData?.setupError ||
+                  'Unable to reach the server API (/api/portal). Verify Netlify Functions and environment variables.'}
+              </p>
+              <button
+                type="button"
+                onClick={onPortalDataChanged}
+                className="px-3 py-1.5 rounded-lg bg-rose-700 text-white font-semibold cursor-pointer"
+              >
+                Retry Connection
+              </button>
+            </div>
+          ) : !isConfigured ? (
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+              <p className="font-semibold">Supabase Environment Variables Not Configured</p>
+              <p>
+                {portalData?.setupError || (
+                  <>
+                    Add <code className="font-mono">SUPABASE_URL</code>,{' '}
+                    <code className="font-mono">SUPABASE_ANON_KEY</code>, and{' '}
+                    <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> (or{' '}
+                    <code className="font-mono">SUPABASE_SECRET_KEY</code>) in your host environment variables to enable authentication.
+                  </>
+                )}
               </p>
             </div>
-          )}
+          ) : null}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
@@ -419,7 +455,7 @@ export function AdminDashboard({
 
             <button
               type="submit"
-              disabled={loginLoading || !supabaseConfigured}
+              disabled={loginLoading || !isConfigured}
               className="w-full inline-flex items-center justify-center gap-2 px-5 min-h-[44px] py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
             >
               {loginLoading ? (

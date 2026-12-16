@@ -27,21 +27,33 @@ export default function App() {
     setLoading(true);
     try {
       const res = await fetch('/api/portal');
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setPortalData({
+          configured: true,
+          apiReachable: false,
+          tablesReady: false,
+          missingTables: [],
+          events: [],
+          setupError: `Backend API (/api/portal) returned HTTP ${res.status} (${contentType || 'non-JSON'}). Verify Netlify Functions and /api/* redirects are deployed.`,
+        });
+        return;
+      }
+
       const data = (await res.json()) as PortalBootstrapResponse;
-      setPortalData(data);
+      setPortalData({
+        ...data,
+        apiReachable: true,
+      });
     } catch {
       setPortalData({
-        configured: false,
+        configured: true,
+        apiReachable: false,
         tablesReady: false,
-        missingTables: [
-          'events',
-          'event_age_categories',
-          'event_questions',
-          'participants',
-          'registrations',
-        ],
+        missingTables: [],
         events: [],
-        setupError: 'Unable to reach portal API.',
+        setupError:
+          'Unable to reach portal backend API (/api/portal). Check your network or Netlify Function deployment.',
       });
     } finally {
       setLoading(false);
@@ -89,6 +101,7 @@ export default function App() {
         ) : (
           <AdminDashboard
             supabaseConfigured={Boolean(portalData?.configured)}
+            portalData={portalData}
             onPortalDataChanged={loadPortalData}
           />
         )}

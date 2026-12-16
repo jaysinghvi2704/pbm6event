@@ -9,29 +9,87 @@ export interface SupabaseConfigStatus {
   hasAnonKey: boolean;
   hasServiceRoleKey: boolean;
   hasAdminEmailRestriction: boolean;
+  missingEnvVars: string[];
+  configIssues: string[];
+}
+
+function firstNonEmpty(...values: Array<string | undefined>): string {
+  for (const val of values) {
+    const trimmed = val?.trim();
+    if (trimmed) return trimmed;
+  }
+  return '';
+}
+
+export function resolveSupabaseEnv() {
+  const url = firstNonEmpty(
+    process.env.SUPABASE_URL,
+    process.env.VITE_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_URL
+  );
+  const anonKey = firstNonEmpty(
+    process.env.SUPABASE_ANON_KEY,
+    process.env.SUPABASE_PUBLISHABLE_KEY,
+    process.env.SUPABASE_PUBLISHABLE_DEFAULT_KEY,
+    process.env.VITE_SUPABASE_ANON_KEY,
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  );
+  const serviceKey = firstNonEmpty(
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    process.env.SUPABASE_SECRET_KEY
+  );
+  const adminEmail = firstNonEmpty(process.env.ADMIN_EMAIL).toLowerCase();
+
+  const missingEnvVars: string[] = [];
+  if (!url) missingEnvVars.push('SUPABASE_URL');
+  if (!anonKey) missingEnvVars.push('SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY)');
+  if (!serviceKey) missingEnvVars.push('SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY)');
+
+  const configIssues: string[] = [];
+  if (url && !/^https?:\/\/.+/i.test(url)) {
+    configIssues.push('SUPABASE_URL must be a valid https:// Supabase project URL.');
+  }
+  if (serviceKey && serviceKey.startsWith('sb_publishable_')) {
+    configIssues.push(
+      'Server secret key slot contains a publishable key. Set SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY to your private Supabase secret key.'
+    );
+  }
+
+  return {
+    url,
+    anonKey,
+    serviceKey,
+    adminEmail,
+    missingEnvVars,
+    configIssues,
+    configured: Boolean(url && anonKey && serviceKey && configIssues.length === 0),
+  };
 }
 
 export function getSupabaseConfigStatus(): SupabaseConfigStatus {
-  const url = process.env.SUPABASE_URL?.trim() || '';
-  const anonKey = process.env.SUPABASE_ANON_KEY?.trim() || '';
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
-  const adminEmail = process.env.ADMIN_EMAIL?.trim() || '';
+  const env = resolveSupabaseEnv();
 
   return {
-    configured: Boolean(url && anonKey && serviceKey),
-    hasUrl: Boolean(url),
-    hasAnonKey: Boolean(anonKey),
-    hasServiceRoleKey: Boolean(serviceKey),
-    hasAdminEmailRestriction: Boolean(adminEmail),
+    configured: env.configured,
+    hasUrl: Boolean(env.url),
+    hasAnonKey: Boolean(env.anonKey),
+    hasServiceRoleKey: Boolean(env.serviceKey),
+    hasAdminEmailRestriction: Boolean(env.adminEmail),
+    missingEnvVars: env.missingEnvVars,
+    configIssues: env.configIssues,
   };
 }
 
 export function getServiceSupabase(): SupabaseClient {
-  const url = process.env.SUPABASE_URL?.trim();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const { url, serviceKey, configIssues } = resolveSupabaseEnv();
 
   if (!url || !serviceKey) {
-    throw new Error('Supabase server configuration is missing.');
+    throw new Error('Supabase server configuration is missing (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY).');
+  }
+  if (configIssues.length > 0) {
+    throw new Error(configIssues[0]);
   }
 
   return createClient(url, serviceKey, {
@@ -43,11 +101,13 @@ export function getServiceSupabase(): SupabaseClient {
 }
 
 export function getAuthSupabase(): SupabaseClient {
-  const url = process.env.SUPABASE_URL?.trim();
-  const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
+  const { url, anonKey, configIssues } = resolveSupabaseEnv();
 
   if (!url || !anonKey) {
-    throw new Error('Supabase auth configuration is missing.');
+    throw new Error('Supabase auth configuration is missing (SUPABASE_URL / SUPABASE_ANON_KEY or SUPABASE_PUBLISHABLE_KEY).');
+  }
+  if (configIssues.length > 0) {
+    throw new Error(configIssues[0]);
   }
 
   return createClient(url, anonKey, {
@@ -59,11 +119,11 @@ export function getAuthSupabase(): SupabaseClient {
 }
 
 export function isAuthorizedAdminEmail(email?: string | null): boolean {
-  const configuredAdmin = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if (!configuredAdmin) {
+  const { adminEmail } = resolveSupabaseEnv();
+  if (!adminEmail) {
     return Boolean(email);
   }
-  return Boolean(email && email.toLowerCase() === configuredAdmin);
+  return Boolean(email && email.toLowerCase() === adminEmail);
 }
 
 export async function isAuthorizedAdminUser(

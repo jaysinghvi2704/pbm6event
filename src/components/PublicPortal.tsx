@@ -215,32 +215,51 @@ export function PublicPortal({
         </div>
       </section>
 
-      {/* Setup / Recent Confirmation Notice */}
-      {portalData && (!portalData.configured || !portalData.tablesReady) && (
+      {/* Setup / Connection Error Notice */}
+      {portalData && (portalData.apiReachable === false || !portalData.configured || !portalData.tablesReady) && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
           <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <Info className="w-5 h-5 text-amber-700 mt-0.5 shrink-0" />
               <div className="text-sm text-amber-950">
                 <p className="font-semibold">
-                  {!portalData.configured
-                    ? 'Database connection pending'
-                    : 'Database tables awaiting verification'}
+                  {portalData.apiReachable === false
+                    ? 'Backend API connection failed'
+                    : !portalData.configured
+                      ? 'Database connection pending'
+                      : portalData.missingTables.length > 0
+                        ? 'Database tables awaiting verification'
+                        : 'Database connection error'}
                 </p>
                 <p className="text-amber-800 mt-0.5">
-                  {!portalData.configured
-                    ? 'Connect your existing Supabase project credentials in Secrets to publish events and accept live registrations.'
-                    : `Missing tables: ${portalData.missingTables.join(', ')}.`}
+                  {portalData.apiReachable === false
+                    ? portalData.setupError || 'Unable to reach the backend API.'
+                    : !portalData.configured
+                      ? portalData.setupError ||
+                        'Connect your existing Supabase project credentials in environment variables to publish events and accept live registrations.'
+                      : portalData.missingTables.length > 0
+                        ? `Missing tables: ${portalData.missingTables.join(', ')}.`
+                        : portalData.setupError || 'Unable to load events from the database.'}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onGoToAdmin}
-              className="px-4 py-2 rounded-xl bg-amber-900 text-white text-xs font-semibold hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Open Admin Setup
-            </button>
+            {portalData.apiReachable === false ? (
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="px-4 min-h-[40px] py-2 rounded-xl bg-amber-900 text-white text-xs font-semibold hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Retry Connection
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onGoToAdmin}
+                className="px-4 min-h-[40px] py-2 rounded-xl bg-amber-900 text-white text-xs font-semibold hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Open Admin Setup
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -531,14 +550,47 @@ export function PublicPortal({
             ))}
           </div>
         ) : events.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200 bg-slate-50/60 p-10 text-center space-y-3">
+          <div className="rounded-3xl border border-slate-200 bg-slate-50/60 p-8 sm:p-10 text-center space-y-3">
             <Sparkles className="w-8 h-8 text-amber-500 mx-auto" />
             <h3 className="font-display text-xl font-bold text-slate-900">
-              No Events Loaded
+              {portalData?.apiReachable === false
+                ? 'Unable to Load Events'
+                : portalData && !portalData.configured
+                  ? 'Database Credentials Required'
+                  : portalData && !portalData.tablesReady
+                    ? 'Database Connection Error'
+                    : 'No Events Published Yet'}
             </h3>
-            <p className="text-sm text-slate-600 max-w-md mx-auto">
-              Connect your Supabase project or open the Admin Portal to review the database connection.
+            <p className="text-sm text-slate-600 max-w-lg mx-auto">
+              {portalData?.apiReachable === false
+                ? portalData.setupError ||
+                  'The backend API could not be reached. Please check your deployment and retry.'
+                : portalData && !portalData.configured
+                  ? portalData.setupError ||
+                    'Set SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY) in server environment variables.'
+                  : portalData && !portalData.tablesReady
+                    ? portalData.setupError ||
+                      (portalData.missingTables.length > 0
+                        ? `Missing tables: ${portalData.missingTables.join(', ')}.`
+                        : 'Unable to query event data from Supabase.')
+                    : 'No events are currently available from the database.'}
             </p>
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="px-5 min-h-[44px] py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Retry Connection
+              </button>
+              <button
+                type="button"
+                onClick={onGoToAdmin}
+                className="px-5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Organising Committee Login
+              </button>
+            </div>
           </div>
         ) : filteredEvents.length === 0 ? (
           <div className="rounded-3xl border border-slate-200 bg-slate-50/60 p-10 text-center space-y-3">

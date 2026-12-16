@@ -106,6 +106,12 @@ export function RegistrationModal({
         }),
       });
 
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setError(`Server returned an unexpected response (HTTP ${res.status}). Please try again.`);
+        return;
+      }
+
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || 'Unable to complete registration.');

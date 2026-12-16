@@ -30,6 +30,11 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
         phone: phone.trim(),
       });
       const res = await fetch(`/api/registrations/lookup?${params.toString()}`);
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setError(`Lookup service returned an unexpected response (HTTP ${res.status}).`);
+        return;
+      }
       const data = await res.json();
 
       if (!res.ok) {

@@ -88,6 +88,13 @@ export interface PortalBootstrapResponse {
   missingTables: string[];
   events: PortalEvent[];
   setupError?: string;
+  apiReachable?: boolean;
+  missingEnvVars?: string[];
+  diagnostics?: {
+    hasUrl: boolean;
+    hasAnonKey: boolean;
+    hasServiceRoleKey: boolean;
+  };
 }
 
 export interface RegistrationConfirmation {

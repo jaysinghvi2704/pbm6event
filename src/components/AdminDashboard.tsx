@@ -172,6 +172,46 @@ export function AdminDashboard({
     setAdminEmail('');
   }
 
+  async function handleExportAllEventsExcel(applyActiveFilters = false) {
+    if (!accessToken) return;
+    setExportingEventId('__all__');
+    setOverviewError(null);
+    try {
+      const params = new URLSearchParams();
+      if (applyActiveFilters) {
+        if (filterCategoryCode !== 'all') params.set('categoryCode', filterCategoryCode);
+        if (filterStatus !== 'all') params.set('status', filterStatus);
+        if (filterEventDate) params.set('eventDate', filterEventDate);
+        if (filterRegDate) params.set('regDate', filterRegDate);
+        if (searchTerm.trim()) params.set('search', searchTerm.trim());
+      }
+      const query = params.toString();
+      const url = `/api/admin/events/export-all${query ? `?${query}` : ''}`;
+
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setOverviewError(errData.error || 'Excel export failed.');
+        return;
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = 'Pushp-Baal-Mela-6_All-Events.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      setOverviewError('Failed to download all events Excel file.');
+    } finally {
+      setExportingEventId(null);
+    }
+  }
+
   async function handleExportExcel(event: PortalEvent, applyActiveFilters = false) {
     if (!accessToken) return;
     setExportingEventId(event.id);
@@ -687,11 +727,26 @@ export function AdminDashboard({
             </div>
 
             <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden">
-              <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
-                <h2 className="font-display text-sm sm:text-base font-bold text-slate-900">
-                  Per-Event, Age-Category Counts &amp; Separate Excel Exports
-                </h2>
-                <CalendarDays className="w-4 h-4 text-slate-400 shrink-0" />
+              <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <CalendarDays className="w-4 h-4 text-slate-400 shrink-0" />
+                  <h2 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                    Per-Event, Age-Category Counts &amp; Separate Excel Exports
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  disabled={exportingEventId === '__all__'}
+                  onClick={() => handleExportAllEventsExcel(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                >
+                  {exportingEventId === '__all__' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                  )}
+                  <span>Download All Events</span>
+                </button>
               </div>
 
               <div className="md:hidden divide-y divide-slate-200">
@@ -1035,6 +1090,24 @@ export function AdminDashboard({
                       </span>
                     </button>
                   ))}
+                  {filterEventId === 'all' && (
+                    <button
+                      type="button"
+                      disabled={exportingEventId === '__all__'}
+                      onClick={() => handleExportAllEventsExcel(true)}
+                      title="Download all four events in one workbook (one sheet per event)"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                    >
+                      {exportingEventId === '__all__' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        Download All Events{hasActiveFilters ? ' (Filtered)' : ''}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -1544,6 +1617,8 @@ export function AdminDashboard({
               onPortalDataChanged();
             }}
             onExportEventExcel={(ev) => handleExportExcel(ev, false)}
+            onExportAllEventsExcel={() => handleExportAllEventsExcel(false)}
+            exportingAllEvents={exportingEventId === '__all__'}
           />
         )}
 

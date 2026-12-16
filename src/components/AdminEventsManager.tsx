@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   HelpCircle,
   ListOrdered,
+  Loader2,
   Pencil,
   Plus,
   Power,
@@ -25,6 +26,8 @@ interface AdminEventsManagerProps {
   accessToken: string;
   onRefresh: () => void;
   onExportEventExcel: (event: PortalEvent) => void;
+  onExportAllEventsExcel?: () => void;
+  exportingAllEvents?: boolean;
 }
 
 export function AdminEventsManager({
@@ -32,6 +35,8 @@ export function AdminEventsManager({
   accessToken,
   onRefresh,
   onExportEventExcel,
+  onExportAllEventsExcel,
+  exportingAllEvents = false,
 }: AdminEventsManagerProps) {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -390,13 +395,30 @@ export function AdminEventsManager({
       )}
 
       <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200">
-          <h2 className="font-display text-lg font-bold text-slate-900">
-            Events, Age Categories, Rules & Questions
-          </h2>
-          <p className="text-xs text-slate-500">
-            Toggle registrations per event, manage DOB cutoffs, edit rules & questions, and export separate Excel sheets.
-          </p>
+        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Events, Age Categories, Rules & Questions
+            </h2>
+            <p className="text-xs text-slate-500">
+              Toggle registrations per event, manage DOB cutoffs, edit rules & questions, and export separate Excel sheets.
+            </p>
+          </div>
+          {onExportAllEventsExcel && (
+            <button
+              type="button"
+              disabled={exportingAllEvents}
+              onClick={onExportAllEventsExcel}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 whitespace-nowrap cursor-pointer disabled:opacity-60"
+            >
+              {exportingAllEvents ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+              )}
+              <span>Download All Events</span>
+            </button>
+          )}
         </div>
 
         {/* Mobile event cards */}

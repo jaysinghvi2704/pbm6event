@@ -53,6 +53,249 @@ function sanitizeSpreadsheetCell(value: unknown): string | number | boolean {
   return text;
 }
 
+export const EVENT_EXPORT_HEADERS = [
+  'Sr. No.',
+  'Registration ID',
+  'Participant Name',
+  'Date of Birth',
+  'Age Category',
+  'Parent / Guardian Name',
+  'Mobile Number',
+  'Complete Address',
+] as const;
+
+export function parseRegistrationCodeNumber(code: string): number {
+  const match = String(code || '').trim().match(/(\d+)(?!.*\d)/);
+  return match ? Number.parseInt(match[1], 10) : Number.MAX_SAFE_INTEGER;
+}
+
+function estimateWrappedLines(text: string, charsPerLine: number): number {
+  if (!text) return 1;
+  return text
+    .split(/\r?\n/)
+    .reduce((acc, line) => acc + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
+}
+
+function makeUniqueSheetName(rawName: string, usedNames: Set<string>): string {
+  const cleaned = rawName.replace(/[\\/*?:[\]]/g, '').trim() || 'Registrations';
+  let candidate = cleaned.slice(0, 31);
+  let counter = 2;
+  while (usedNames.has(candidate.toLowerCase())) {
+    const suffix = ` (${counter})`;
+    candidate = `${cleaned.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
+    counter += 1;
+  }
+  usedNames.add(candidate.toLowerCase());
+  return candidate;
+}
+
+export function addEventWorksheetToWorkbook(
+  workbook: ExcelJS.Workbook,
+  event: PortalEvent,
+  registrations: RegistrationRecord[],
+  participantMap: Map<string, ParticipantRecord>,
+  usedSheetNames?: Set<string>
+): ExcelJS.Worksheet {
+  const sheetNames = usedSheetNames || new Set<string>();
+  const sheetName = makeUniqueSheetName(`${event.id_prefix}-${event.name}`, sheetNames);
+  const sheet = workbook.addWorksheet(sheetName);
+
+  const eventHeading = event.subtitle
+    ? `${event.name} – ${event.subtitle}`
+    : event.name;
+  const timeDisplay = event.reporting_time
+    ? `Reporting ${formatTime12h(event.reporting_time)} · Starts ${formatTime12h(event.start_time)}`
+    : `${formatTime12h(event.start_time)} onwards`;
+  const scheduleLine = `Date: ${formatReadableDate(event.event_date)}   |   Time: ${timeDisplay}   |   Venue: ${event.venue}`;
+
+  // Row 1: Prominent Event Name Heading
+  const titleRow = sheet.addRow([eventHeading]);
+  sheet.mergeCells(1, 1, 1, EVENT_EXPORT_HEADERS.length);
+  titleRow.height = 34;
+  for (let col = 1; col <= EVENT_EXPORT_HEADERS.length; col += 1) {
+    const cell = titleRow.getCell(col);
+    cell.font = { name: 'Calibri', bold: true, size: 15, color: { argb: 'FF0F172A' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      left: col === 1 ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
+      right: col === EVENT_EXPORT_HEADERS.length ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
+    };
+  }
+
+  // Row 2: Event Date, Time & Venue
+  const metaRow = sheet.addRow([scheduleLine]);
+  sheet.mergeCells(2, 1, 2, EVENT_EXPORT_HEADERS.length);
+  metaRow.height = 24;
+  for (let col = 1; col <= EVENT_EXPORT_HEADERS.length; col += 1) {
+    const cell = metaRow.getCell(col);
+    cell.font = { name: 'Calibri', bold: false, size: 10.5, color: { argb: 'FF334155' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = {
+      bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      left: col === 1 ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
+      right: col === EVENT_EXPORT_HEADERS.length ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
+    };
+  }
+
+  // Row 3: Spacer row
+  const spacerRow = sheet.addRow([]);
+  spacerRow.height = 10;
+
+  // Row 4: Exact 8 Table Headers
+  const headerRow = sheet.addRow([...EVENT_EXPORT_HEADERS]);
+  headerRow.height = 28;
+  for (let col = 1; col <= EVENT_EXPORT_HEADERS.length; col += 1) {
+    const cell = headerRow.getCell(col);
+    const isCentered = col === 1 || col === 2 || col === 4 || col === 7;
+    cell.font = { name: 'Calibri', bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    cell.alignment = {
+      horizontal: isCentered ? 'center' : 'left',
+      vertical: 'middle',
+      wrapText: true,
+    };
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FF334155' } },
+      left: { style: 'thin', color: { argb: 'FF334155' } },
+      bottom: { style: 'medium', color: { argb: 'FF0F172A' } },
+      right: { style: 'thin', color: { argb: 'FF334155' } },
+    };
+  }
+
+  const categoryNameMap = new Map(
+    event.age_categories.map((c) => [c.category_code, c.category_name])
+  );
+
+  // Strict event isolation + ascending numerical sort by Registration ID
+  const sortedRegistrations = registrations
+    .filter((r) => r.event_id === event.id)
+    .sort((a, b) => {
+      const numA = parseRegistrationCodeNumber(a.registration_code);
+      const numB = parseRegistrationCodeNumber(b.registration_code);
+      if (numA !== numB) return numA - numB;
+      const codeCmp = String(a.registration_code || '').localeCompare(
+        String(b.registration_code || ''),
+        undefined,
+        { numeric: true, sensitivity: 'base' }
+      );
+      if (codeCmp !== 0) return codeCmp;
+      return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+    });
+
+  sortedRegistrations.forEach((r, idx) => {
+    const part = participantMap.get(r.participant_id);
+    const regIdText = String(sanitizeSpreadsheetCell(r.registration_code || ''));
+    const participantNameText = String(sanitizeSpreadsheetCell(part?.participant_name || ''));
+    const dobText = part?.dob ? formatReadableDate(part.dob) : '';
+    const categoryText = String(
+      sanitizeSpreadsheetCell(categoryNameMap.get(r.category_code) || r.category_code || '')
+    );
+    const parentNameText = String(sanitizeSpreadsheetCell(part?.parent_name || ''));
+    const mobileText = String(sanitizeSpreadsheetCell(part?.mobile || ''));
+    const addressText = String(sanitizeSpreadsheetCell(part?.address || ''));
+
+    const dataRow = sheet.addRow([
+      idx + 1,
+      regIdText,
+      participantNameText,
+      dobText,
+      categoryText,
+      parentNameText,
+      mobileText,
+      addressText,
+    ]);
+
+    const maxLines = Math.max(
+      estimateWrappedLines(participantNameText, 24),
+      estimateWrappedLines(parentNameText, 22),
+      estimateWrappedLines(addressText, 36)
+    );
+    dataRow.height = Math.max(24, maxLines * 16 + 8);
+
+    const rowBg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+    for (let col = 1; col <= EVENT_EXPORT_HEADERS.length; col += 1) {
+      const cell = dataRow.getCell(col);
+      const isCentered = col === 1 || col === 2 || col === 4 || col === 7;
+      cell.font = {
+        name: 'Calibri',
+        size: 10.5,
+        bold: col === 2,
+        color: { argb: 'FF0F172A' },
+      };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+      cell.alignment = {
+        horizontal: isCentered ? 'center' : 'left',
+        vertical: 'middle',
+        wrapText: col === 3 || col === 5 || col === 6 || col === 8,
+      };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      };
+
+      if (col === 1) {
+        cell.numFmt = '0';
+      } else if (col === 2 || col === 4 || col === 7) {
+        cell.numFmt = '@';
+      }
+    }
+  });
+
+  // Consistent column widths across all 4 exports
+  const columnWidths = [10, 18, 28, 16, 22, 26, 18, 42];
+  columnWidths.forEach((width, index) => {
+    sheet.getColumn(index + 1).width = width;
+  });
+
+  // Freeze table header row (row 4) and enable column filters
+  sheet.views = [{ state: 'frozen', ySplit: 4 }];
+  sheet.autoFilter = {
+    from: { row: 4, column: 1 },
+    to: { row: Math.max(4, 4 + sortedRegistrations.length), column: EVENT_EXPORT_HEADERS.length },
+  };
+  sheet.pageSetup = {
+    orientation: 'landscape',
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+  };
+
+  return sheet;
+}
+
+export async function buildEventExportWorkbook(
+  event: PortalEvent,
+  registrations: RegistrationRecord[],
+  participantMap: Map<string, ParticipantRecord>
+): Promise<ExcelJS.Workbook> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Pushp Baal Mela 6.0 Committee';
+  workbook.created = new Date();
+  addEventWorksheetToWorkbook(workbook, event, registrations, participantMap);
+  return workbook;
+}
+
+export async function buildAllEventsExportWorkbook(
+  events: PortalEvent[],
+  registrations: RegistrationRecord[],
+  participantMap: Map<string, ParticipantRecord>
+): Promise<ExcelJS.Workbook> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Pushp Baal Mela 6.0 Committee';
+  workbook.created = new Date();
+  const usedNames = new Set<string>();
+  for (const event of events) {
+    addEventWorksheetToWorkbook(workbook, event, registrations, participantMap, usedNames);
+  }
+  return workbook;
+}
+
+
 function isMissingTableError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const code = String((err as { code?: string }).code || '');
@@ -2003,6 +2246,90 @@ export function createApiApp() {
     }
   });
 
+  // Admin: Download All Events Excel (.xlsx) Workbook (4 identically formatted worksheets)
+  apiRouter.get('/admin/events/export-all', requireAdmin, async (req, res) => {
+    try {
+      const supabase = getServiceSupabase();
+      const allEvents = await loadPortalEvents(supabase, true);
+
+      const [regRes, partRes] = await Promise.all([
+        supabase
+          .from('registrations')
+          .select('*')
+          .order('created_at', { ascending: true }),
+        supabase.from('participants').select('*'),
+      ]);
+
+      if (regRes.error) throw regRes.error;
+      if (partRes.error) throw partRes.error;
+
+      const participantMap = new Map<string, ParticipantRecord>();
+      for (const p of (partRes.data || []) as ParticipantRecord[]) {
+        participantMap.set(p.id, p);
+      }
+
+      const categoryFilter = String(req.query.categoryCode || 'all').trim();
+      const statusFilter = String(req.query.status || 'all').trim();
+      const eventDateFilter = String(req.query.eventDate || '').trim();
+      const regDateFilter = String(req.query.regDate || '').trim();
+      const searchFilter = String(req.query.search || '').trim().toLowerCase();
+
+      const allRegistrations = (regRes.data || []) as RegistrationRecord[];
+      const eventsById = new Map(allEvents.map((ev) => [ev.id, ev]));
+
+      const filteredRegistrations = allRegistrations.filter((r) => {
+        const ev = eventsById.get(r.event_id);
+        if (!ev) return false;
+        if (eventDateFilter && ev.event_date !== eventDateFilter) return false;
+        if (categoryFilter && categoryFilter !== 'all' && r.category_code !== categoryFilter) {
+          return false;
+        }
+        if (statusFilter && statusFilter !== 'all' && r.status !== statusFilter) {
+          return false;
+        }
+        if (regDateFilter) {
+          const istDate = new Date(new Date(r.created_at).getTime() + 5.5 * 60 * 60 * 1000)
+            .toISOString()
+            .slice(0, 10);
+          if (istDate !== regDateFilter) return false;
+        }
+        if (searchFilter) {
+          const part = participantMap.get(r.participant_id);
+          const matches =
+            r.registration_code.toLowerCase().includes(searchFilter) ||
+            (part?.participant_name || '').toLowerCase().includes(searchFilter) ||
+            (part?.parent_name || '').toLowerCase().includes(searchFilter) ||
+            (part?.mobile || '').toLowerCase().includes(searchFilter);
+          if (!matches) return false;
+        }
+        return true;
+      });
+
+      const workbook = await buildAllEventsExportWorkbook(
+        allEvents,
+        filteredRegistrations,
+        participantMap
+      );
+      const xlsxBuffer = await workbook.xlsx.writeBuffer();
+      const buffer = Buffer.from(xlsxBuffer);
+
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="Pushp-Baal-Mela-6_All-Events.xlsx"'
+      );
+      res.send(buffer);
+    } catch (err) {
+      console.error('[GET /api/admin/events/export-all] failed:', err);
+      res.status(500).json({
+        error: extractErrorMessage(err, 'Failed to export all events Excel workbook.'),
+      });
+    }
+  });
+
   // Admin: Separate Excel (.xlsx) Export for Every Event
   apiRouter.get('/admin/events/:eventId/export', requireAdmin, async (req, res) => {
     const eventId = req.params.eventId;
@@ -2033,10 +2360,6 @@ export function createApiApp() {
         participantMap.set(p.id, p);
       }
 
-      const categoryNameMap = new Map(
-        event.age_categories.map((c) => [c.category_code, c.category_name])
-      );
-
       const categoryFilter = String(req.query.categoryCode || 'all').trim();
       const statusFilter = String(req.query.status || 'all').trim();
       const eventDateFilter = String(req.query.eventDate || '').trim();
@@ -2045,6 +2368,7 @@ export function createApiApp() {
 
       const allRegistrations = (regRes.data || []) as RegistrationRecord[];
       const registrations = allRegistrations.filter((r) => {
+        if (r.event_id !== eventId) return false;
         if (eventDateFilter && event.event_date !== eventDateFilter) return false;
         if (categoryFilter && categoryFilter !== 'all' && r.category_code !== categoryFilter) {
           return false;
@@ -2070,99 +2394,11 @@ export function createApiApp() {
         return true;
       });
 
-      const questions = event.questions;
-
-      const workbook = new ExcelJS.Workbook();
-      workbook.creator = 'Pushp Baal Mela 6.0 Committee';
-      workbook.created = new Date();
-
-      const safeSheetName =
-        `${event.id_prefix}-${event.name}`
-          .replace(/[\\/*?:[\]]/g, '')
-          .slice(0, 31) || 'Registrations';
-      const sheet = workbook.addWorksheet(safeSheetName);
-
-      const filterNotes: string[] = [];
-      if (categoryFilter && categoryFilter !== 'all') filterNotes.push(`Category: ${categoryFilter}`);
-      if (statusFilter && statusFilter !== 'all') filterNotes.push(`Status: ${statusFilter}`);
-      if (eventDateFilter) filterNotes.push(`Event Date: ${eventDateFilter}`);
-      if (regDateFilter) filterNotes.push(`Reg Date: ${regDateFilter}`);
-      if (searchFilter) filterNotes.push(`Search: "${searchFilter}"`);
-
-      sheet.addRow([`PUSHP BAAL MELA 6.0 – ${event.name}`]);
-      sheet.addRow([
-        `Event Date: ${event.event_date} | Start Time: ${formatTime12h(event.start_time)} | Venue: ${event.venue}`,
-      ]);
-      sheet.addRow([
-        filterNotes.length > 0
-          ? `${EVENT_DATES_DISPLAY} | Active Filters: ${filterNotes.join(' · ')}`
-          : `${EVENT_DATES_DISPLAY} | ${EVENT_VENUE_DISPLAY}`,
-      ]);
-      sheet.addRow([]);
-
-      sheet.getRow(1).font = { bold: true, size: 14 };
-      sheet.getRow(2).font = { italic: true, size: 10 };
-      sheet.getRow(3).font = { size: 10 };
-
-      const baseHeaders = [
-        'Registration ID',
-        'Status',
-        'Event Date',
-        'Age Category',
-        'Participant Name',
-        'Date of Birth',
-        'Age on Event (Yrs)',
-        'Parent / Guardian Name',
-        'Mobile Number',
-        'Address / Locality',
-        'Registration Date (IST)',
-      ];
-      const questionHeaders = questions.map((q) => q.label);
-      const headerRow = sheet.addRow([...baseHeaders, ...questionHeaders]);
-
-      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      headerRow.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF0F172A' },
-      };
-
-      for (const r of registrations) {
-        const part = participantMap.get(r.participant_id);
-        const ageCalc = part?.dob ? calculateAgeOnEventDate(part.dob) : null;
-        const answers = r.answers || {};
-        const rowValues = [
-          sanitizeSpreadsheetCell(r.registration_code),
-          sanitizeSpreadsheetCell(isRegistrationPendingReview(r) ? 'pending_review' : r.status),
-          sanitizeSpreadsheetCell(event.event_date),
-          sanitizeSpreadsheetCell(
-            categoryNameMap.get(r.category_code) || r.category_code
-          ),
-          sanitizeSpreadsheetCell(part?.participant_name || ''),
-          sanitizeSpreadsheetCell(part?.dob || ''),
-          ageCalc ? ageCalc.decimalYears : '',
-          sanitizeSpreadsheetCell(part?.parent_name || ''),
-          sanitizeSpreadsheetCell(part?.mobile || ''),
-          sanitizeSpreadsheetCell(part?.address || ''),
-          sanitizeSpreadsheetCell(
-            new Date(r.created_at).toLocaleString('en-IN', {
-              timeZone: 'Asia/Kolkata',
-            })
-          ),
-          ...questions.map((q) => {
-            const val = answers[q.question_key];
-            if (typeof val === 'boolean') return val ? 'Yes' : 'No';
-            return sanitizeSpreadsheetCell(val ?? '');
-          }),
-        ];
-        sheet.addRow(rowValues);
-      }
-
-      sheet.columns.forEach((col) => {
-        col.width = 22;
-      });
-      if (sheet.getColumn(1)) sheet.getColumn(1).width = 20;
-      if (sheet.getColumn(5)) sheet.getColumn(5).width = 26;
+      const workbook = await buildEventExportWorkbook(
+        event,
+        registrations,
+        participantMap
+      );
 
       const fileSlug =
         `Pushp-Baal-Mela-6_${event.id_prefix}_${event.name.replace(/[^a-zA-Z0-9]+/g, '-')}`.slice(

@@ -6,7 +6,12 @@ export type QuestionFieldType =
   | 'number'
   | 'checkbox';
 
-export type RegistrationStatus = 'registered' | 'confirmed' | 'cancelled' | 'checked_in';
+export type RegistrationStatus =
+  | 'registered'
+  | 'confirmed'
+  | 'cancelled'
+  | 'checked_in'
+  | 'pending_review';
 
 export interface EventAgeCategory {
   id: number;
@@ -73,7 +78,7 @@ export interface RegistrationRecord {
   participant_id: string;
   event_id: string;
   category_code: string;
-  answers: Record<string, string | boolean | number>;
+  answers: Record<string, unknown>;
   status: RegistrationStatus;
   pdf_path: string | null;
   created_at: string;
@@ -123,6 +128,7 @@ export interface AdminStatistics {
   confirmedRegistrations: number;
   cancelledRegistrations: number;
   checkedInRegistrations: number;
+  pendingReviewRegistrations?: number;
   registrationsToday: number;
   totalEvents: number;
   openEvents: number;
@@ -149,3 +155,18 @@ export interface AdminStatistics {
     }>;
   }>;
 }
+
+export interface HistoricalDuplicateGroup {
+  identityKey: string;
+  participantName: string;
+  parentName: string;
+  mobile: string;
+  entries: Array<{
+    registrationId: string;
+    registrationCode: string;
+    eventId: string;
+    eventName: string;
+    createdAt: string;
+  }>;
+}
+

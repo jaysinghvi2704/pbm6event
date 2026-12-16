@@ -43,7 +43,7 @@ export function RegistrationModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [duplicateCode, setDuplicateCode] = useState<string | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const [confirmation, setConfirmation] =
     useState<RegistrationConfirmation | null>(null);
 
@@ -68,7 +68,7 @@ export function RegistrationModal({
     e.preventDefault();
     if (!event) return;
     setError(null);
-    setDuplicateCode(null);
+    setReviewNotice(null);
 
     if (!event.registration_open) {
       setError('Registrations for this event are currently closed.');
@@ -115,9 +115,14 @@ export function RegistrationModal({
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || 'Unable to complete registration.');
-        if (data.existingRegistrationCode) {
-          setDuplicateCode(String(data.existingRegistrationCode));
-        }
+        return;
+      }
+
+      if (data.flaggedForReview) {
+        setReviewNotice(
+          data.message ||
+            'Your registration requires verification. Please contact the organising committee.'
+        );
         return;
       }
 
@@ -181,7 +186,33 @@ export function RegistrationModal({
 
         {/* Scrollable Content */}
         <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-5 sm:space-y-6">
-          {confirmation ? (
+          {reviewNotice ? (
+            <div className="space-y-6 py-4">
+              <div
+                role="status"
+                className="p-6 rounded-2xl bg-amber-50 border border-amber-300 text-center space-y-3"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white mx-auto flex items-center justify-center">
+                  <AlertCircle className="w-7 h-7" />
+                </div>
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+                  Verification Required
+                </h3>
+                <p className="text-sm sm:text-base font-medium text-amber-950 max-w-md mx-auto">
+                  {reviewNotice}
+                </p>
+              </div>
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-6 min-h-[44px] py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Back to Events
+                </button>
+              </div>
+            </div>
+          ) : confirmation ? (
             <div className="space-y-6 py-2">
               <div className="p-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white mx-auto flex items-center justify-center">
@@ -606,15 +637,9 @@ export function RegistrationModal({
                 {error && (
                   <div
                     role="alert"
-                    className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm text-rose-800 space-y-1"
+                    className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm text-rose-800"
                   >
-                    <p className="font-medium">{error}</p>
-                    {duplicateCode && (
-                      <p className="text-xs">
-                        Existing Registration ID:{' '}
-                        <span className="font-mono font-bold">{duplicateCode}</span>. You can use "Find Receipt" in the header to re-download your PDF.
-                      </p>
-                    )}
+                    <p className="font-medium whitespace-pre-line leading-relaxed">{error}</p>
                   </div>
                 )}
 

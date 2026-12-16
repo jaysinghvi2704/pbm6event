@@ -1,17 +1,21 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import ExcelJS from 'exceljs';
 import {
-  allocateEventRegistrationCode,
   bulkDeleteRegistrationsWithParticipantCleanup,
+  buildParticipantIdentityKey,
   checkRequiredTables,
+  createGlobalUniqueRegistration,
   deleteRegistrationWithParticipantCleanup,
+  DUPLICATE_PARTICIPANT_ERROR_MESSAGE,
   getAuthSupabase,
   getServiceSupabase,
   getSupabaseConfigStatus,
   isAuthorizedAdminUser,
   isDemoParticipantRecord,
-  normalizeName,
+  isRegistrationPendingReview,
+  normalizeMobileForIdentity,
   normalizePhoneDigits,
+  REVIEW_REQUIRED_MESSAGE,
   STORAGE_BUCKET,
   verifyAdminRequest,
 } from './supabase.ts';
@@ -19,6 +23,7 @@ import type {
   AdminStatistics,
   EventAgeCategory,
   EventQuestion,
+  HistoricalDuplicateGroup,
   LatestRegistrationSummary,
   PaintingTheme,
   ParticipantRecord,
@@ -933,9 +938,18 @@ export function createApiApp() {
         return;
       }
 
-      const storedDigits = normalizePhoneDigits(String(participant.mobile || ''));
-      if (storedDigits !== phone && !storedDigits.endsWith(phone.slice(-10))) {
+      const storedMobile = normalizeMobileForIdentity(String(participant.mobile || ''));
+      const queryMobile = normalizeMobileForIdentity(phone);
+      if (!storedMobile || storedMobile !== queryMobile) {
         res.status(404).json({ error: 'No registration found with that ID and mobile number.' });
+        return;
+      }
+
+      if (isRegistrationPendingReview(reg)) {
+        res.status(403).json({
+          flaggedForReview: true,
+          error: REVIEW_REQUIRED_MESSAGE,
+        });
         return;
       }
 
@@ -1048,109 +1062,37 @@ export function createApiApp() {
         }
       }
 
-      // Find or create participant in `participants` table
-      const normName = normalizeName(participantName);
-      const { data: candidateParticipants, error: partLookupErr } = await supabase
-        .from('participants')
-        .select('*')
-        .eq('normalized_name', normName)
-        .eq('dob', dob);
-
-      if (partLookupErr) throw partLookupErr;
-
-      let participant = (candidateParticipants || []).find(
-        (p) => normalizePhoneDigits(String(p.mobile || '')) === phoneDigits
-      ) as ParticipantRecord | undefined;
-
-      // Check duplicate registration across any matching participant IDs for this event
-      const matchingIds = (candidateParticipants || [])
-        .filter((p) => normalizePhoneDigits(String(p.mobile || '')) === phoneDigits)
-        .map((p) => p.id);
-
-      if (matchingIds.length > 0) {
-        const { data: dupRegs, error: dupErr } = await supabase
-          .from('registrations')
-          .select('id, registration_code, status')
-          .eq('event_id', eventId)
-          .in('participant_id', matchingIds)
-          .neq('status', 'cancelled');
-
-        if (dupErr) throw dupErr;
-        if (dupRegs && dupRegs.length > 0) {
-          res.status(409).json({
-            error: `${participantName} is already registered for "${event.name}".`,
-            existingRegistrationCode: dupRegs[0].registration_code,
-          });
-          return;
-        }
-      }
-
-      const safeAddress = address || 'Not Provided';
-
-      if (!participant) {
-        const { data: createdPart, error: createPartErr } = await supabase
-          .from('participants')
-          .insert({
-            participant_name: participantName,
-            dob,
-            parent_name: parentName,
-            mobile,
-            address: safeAddress,
-          })
-          .select('*')
-          .single();
-
-        if (createPartErr || !createdPart) {
-          throw createPartErr || new Error('Failed to create participant record.');
-        }
-        participant = createdPart as ParticipantRecord;
-      } else {
-        // Refresh parent_name / address if updated
-        const { data: updatedPart, error: updatePartErr } = await supabase
-          .from('participants')
-          .update({
-            parent_name: parentName,
-            address: address || participant.address || 'Not Provided',
-          })
-          .eq('id', participant.id)
-          .select('*')
-          .single();
-
-        if (updatePartErr) {
-          throw updatePartErr;
-        }
-        if (updatedPart) {
-          participant = updatedPart as ParticipantRecord;
-        }
-      }
-
-      // Allocate unique event-specific registration code using registration_counters + id_prefix
-      const registrationCode = await allocateEventRegistrationCode(
-        supabase,
+      const globalRegResult = await createGlobalUniqueRegistration(supabase, {
         eventId,
-        event.id_prefix
-      );
+        idPrefix: event.id_prefix,
+        categoryCode: matchingCategory?.category_code || 'GENERAL',
+        participantName,
+        dob,
+        parentName,
+        mobile,
+        address,
+      });
 
-      const { data: insertedReg, error: regInsertErr } = await supabase
-        .from('registrations')
-        .insert({
-          registration_code: registrationCode,
-          participant_id: participant.id,
-          event_id: eventId,
-          category_code: matchingCategory?.category_code || 'GENERAL',
-          answers: {},
-          pdf_path: null,
-        })
-        .select('*')
-        .single();
+      if (globalRegResult.outcome === 'duplicate') {
+        res.status(409).json({
+          code: 'DUPLICATE_PARTICIPANT',
+          error: DUPLICATE_PARTICIPANT_ERROR_MESSAGE,
+        });
+        return;
+      }
 
-      if (regInsertErr || !insertedReg) {
-        throw regInsertErr || new Error('Failed to save registration.');
+      if (globalRegResult.outcome === 'review_required') {
+        res.status(202).json({
+          flaggedForReview: true,
+          code: 'REVIEW_REQUIRED',
+          message: REVIEW_REQUIRED_MESSAGE,
+        });
+        return;
       }
 
       res.status(201).json({
-        registration: insertedReg,
-        participant,
+        registration: globalRegResult.registration,
+        participant: globalRegResult.participant,
         event,
         ageCategory: matchingCategory,
       });
@@ -1338,11 +1280,16 @@ export function createApiApp() {
           };
         });
 
+      const pendingReviewCount = registrations.filter((r) =>
+        isRegistrationPendingReview(r)
+      ).length;
+
       const statistics: AdminStatistics = {
         totalRegistrations: registrations.length,
         confirmedRegistrations: confirmedCount,
         cancelledRegistrations: cancelledCount,
         checkedInRegistrations: checkedInCount,
+        pendingReviewRegistrations: pendingReviewCount,
         registrationsToday,
         totalEvents: events.length,
         openEvents: events.filter((e) => e.registration_open).length,
@@ -1366,6 +1313,54 @@ export function createApiApp() {
         })),
       };
 
+      // Non-destructively report any historical duplicate or child+parent match groups (including cancelled)
+      const duplicateGroupsMap = new Map<
+        string,
+        {
+          participantName: string;
+          parentName: string;
+          mobile: string;
+          entries: HistoricalDuplicateGroup['entries'];
+        }
+      >();
+
+      for (const r of registrations) {
+        if (!r.participant) continue;
+        const identity = buildParticipantIdentityKey(r.participant);
+        const groupKey = identity.childParentLockKey;
+        const existingGroup = duplicateGroupsMap.get(groupKey);
+        const ev = eventMap.get(r.event_id);
+        const entry = {
+          registrationId: r.id,
+          registrationCode: r.registration_code,
+          eventId: r.event_id,
+          eventName: ev?.name || r.event_id,
+          createdAt: r.created_at,
+        };
+        if (existingGroup) {
+          existingGroup.entries.push(entry);
+        } else {
+          duplicateGroupsMap.set(groupKey, {
+            participantName: r.participant.participant_name,
+            parentName: r.participant.parent_name,
+            mobile: r.participant.mobile,
+            entries: [entry],
+          });
+        }
+      }
+
+      const historicalDuplicates: HistoricalDuplicateGroup[] = Array.from(
+        duplicateGroupsMap.entries()
+      )
+        .filter(([, group]) => group.entries.length > 1)
+        .map(([identityKey, group]) => ({
+          identityKey,
+          participantName: group.participantName,
+          parentName: group.parentName,
+          mobile: group.mobile,
+          entries: group.entries,
+        }));
+
       res.json({
         tablesReady: true,
         missingTables: [],
@@ -1373,6 +1368,7 @@ export function createApiApp() {
         events,
         registrations,
         statistics,
+        historicalDuplicates,
         hasAdminEmailRestriction: getSupabaseConfigStatus().hasAdminEmailRestriction,
         adminEmail: req.adminEmail,
       });
@@ -1839,9 +1835,21 @@ export function createApiApp() {
       }
       if (
         b.status !== undefined &&
-        ['registered', 'confirmed', 'cancelled', 'checked_in'].includes(String(b.status))
+        ['registered', 'confirmed', 'cancelled', 'checked_in', 'pending_review'].includes(String(b.status))
       ) {
         regUpdates.status = String(b.status);
+      }
+
+      if (b.reviewAction === 'approve' || b.reviewAction === 'reject') {
+        const currentAnswers =
+          existingReg.answers && typeof existingReg.answers === 'object'
+            ? { ...(existingReg.answers as Record<string, unknown>) }
+            : {};
+        currentAnswers._review_status =
+          b.reviewAction === 'approve' ? 'approved' : 'rejected';
+        currentAnswers._reviewed_at = new Date().toISOString();
+        regUpdates.answers = currentAnswers;
+        regUpdates.status = b.reviewAction === 'approve' ? 'registered' : 'cancelled';
       }
 
       let updatedReg = existingReg;
@@ -2125,7 +2133,7 @@ export function createApiApp() {
         const answers = r.answers || {};
         const rowValues = [
           sanitizeSpreadsheetCell(r.registration_code),
-          sanitizeSpreadsheetCell(r.status),
+          sanitizeSpreadsheetCell(isRegistrationPendingReview(r) ? 'pending_review' : r.status),
           sanitizeSpreadsheetCell(event.event_date),
           sanitizeSpreadsheetCell(
             categoryNameMap.get(r.category_code) || r.category_code

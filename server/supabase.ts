@@ -212,12 +212,142 @@ export async function checkRequiredTables(
   };
 }
 
+export const DUPLICATE_PARTICIPANT_ERROR_MESSAGE =
+  'This participant is already registered for Pushp Baal Mela 6.0. Each child is permitted to participate in only one event.';
+
+export const REVIEW_REQUIRED_MESSAGE =
+  'Your registration requires verification. Please contact the organising committee.';
+
 export function normalizePhoneDigits(phone: string): string {
-  return phone.replace(/\D/g, '');
+  return String(phone || '').replace(/\D/g, '');
+}
+
+export function normalizeMobileForIdentity(phone: string): string {
+  const digits = normalizePhoneDigits(phone);
+  return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
 export function normalizeName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+  return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function normalizeAddress(address: string | null | undefined): string {
+  const normalized = normalizeName(address || '');
+  return normalized || 'not provided';
+}
+
+export interface NormalizedParticipantIdentity {
+  childName: string;
+  parentName: string;
+  mobile: string;
+  address: string;
+  childParentLockKey: string;
+  identityKey: string;
+}
+
+export function buildParticipantIdentityKey(input: {
+  participant_name?: string | null;
+  parent_name?: string | null;
+  mobile?: string | null;
+  address?: string | null;
+}): NormalizedParticipantIdentity {
+  const childName = normalizeName(input.participant_name || '');
+  const parentName = normalizeName(input.parent_name || '');
+  const mobile = normalizeMobileForIdentity(input.mobile || '');
+  const address = normalizeAddress(input.address);
+  const childParentLockKey = `${childName}::${parentName}`;
+  return {
+    childName,
+    parentName,
+    mobile,
+    address,
+    childParentLockKey,
+    identityKey: `${childName}::${parentName}::${mobile}::${address}`,
+  };
+}
+
+export type DuplicateMatchOutcome = 'none' | 'duplicate' | 'review_required';
+
+export function evaluateParticipantDuplicateMatch(
+  existingRow: {
+    participant_name?: string | null;
+    parent_name?: string | null;
+    mobile?: string | null;
+    address?: string | null;
+  },
+  target: NormalizedParticipantIdentity
+): { outcome: DuplicateMatchOutcome; reason: 'condition_a' | 'condition_b' | 'partial_child_parent' | 'none' } {
+  const existing = buildParticipantIdentityKey(existingRow);
+
+  if (!existing.childName || !target.childName || existing.childName !== target.childName) {
+    return { outcome: 'none', reason: 'none' };
+  }
+  if (!existing.parentName || !target.parentName || existing.parentName !== target.parentName) {
+    return { outcome: 'none', reason: 'none' };
+  }
+
+  // CONDITION A: same normalized child name + parent name + address
+  if (existing.address === target.address) {
+    return { outcome: 'duplicate', reason: 'condition_a' };
+  }
+
+  // CONDITION B: same normalized child name + parent name + mobile number
+  if (existing.mobile && target.mobile && existing.mobile === target.mobile) {
+    return { outcome: 'duplicate', reason: 'condition_b' };
+  }
+
+  // Exception 2: only child name and parent name match; neither address nor mobile matches -> flag for admin review
+  return { outcome: 'review_required', reason: 'partial_child_parent' };
+}
+
+export function matchesNormalizedParticipantIdentity(
+  row: {
+    participant_name?: string | null;
+    parent_name?: string | null;
+    mobile?: string | null;
+    address?: string | null;
+  },
+  target: NormalizedParticipantIdentity
+): boolean {
+  return evaluateParticipantDuplicateMatch(row, target).outcome === 'duplicate';
+}
+
+export function isRegistrationPendingReview(reg: {
+  status?: unknown;
+  answers?: unknown;
+}): boolean {
+  if (String(reg.status || '').trim().toLowerCase() === 'pending_review') {
+    return true;
+  }
+  if (reg.answers && typeof reg.answers === 'object') {
+    return (reg.answers as Record<string, unknown>)._review_status === 'pending_review';
+  }
+  return false;
+}
+
+const participantIdentityLocks = new Map<string, Promise<void>>();
+
+async function withParticipantIdentityLock<T>(
+  lockKey: string,
+  task: () => Promise<T>
+): Promise<T> {
+  const previous = participantIdentityLocks.get(lockKey) ?? Promise.resolve();
+  let releaseCurrent: () => void = () => {};
+  const current = new Promise<void>((resolve) => {
+    releaseCurrent = resolve;
+  });
+  const chained = previous.then(() => current);
+  participantIdentityLocks.set(lockKey, chained);
+
+  await previous;
+  try {
+    return await task();
+  } finally {
+    releaseCurrent();
+    if (participantIdentityLocks.get(lockKey) === chained) {
+      participantIdentityLocks.delete(lockKey);
+    }
+  }
 }
 
 export function formatCodeWithPrefix(idPrefix: string, seqNumber: number): string {
@@ -231,7 +361,20 @@ export async function allocateEventRegistrationCode(
   eventId: string,
   idPrefix: string
 ): Promise<string> {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  // 1. Prefer atomic PostgreSQL counter RPC if installed
+  const { data: rpcCode, error: rpcErr } = await supabase.rpc(
+    'allocate_event_registration_code',
+    {
+      p_event_id: eventId,
+      p_id_prefix: idPrefix,
+    }
+  );
+  if (!rpcErr && typeof rpcCode === 'string' && rpcCode.trim()) {
+    return rpcCode.trim();
+  }
+
+  // 2. Compare-and-swap loop over registration_counters (never decrements; skips any existing code collisions)
+  for (let attempt = 0; attempt < 20; attempt += 1) {
     const { data: counterRow, error: readErr } = await supabase
       .from('registration_counters')
       .select('event_id, last_number')
@@ -239,13 +382,19 @@ export async function allocateEventRegistrationCode(
       .maybeSingle();
 
     if (readErr) {
-      // Fallback if registration_counters is unavailable
       const { data: existingCodes } = await supabase
         .from('registrations')
         .select('registration_code')
         .eq('event_id', eventId);
-      const nextNum = (existingCodes?.length || 0) + 1 + attempt;
-      return formatCodeWithPrefix(idPrefix, nextNum);
+      let maxNum = 0;
+      for (const row of existingCodes || []) {
+        const m = String(row.registration_code || '').match(/(\d+)$/);
+        if (m) {
+          const val = Number(m[1]);
+          if (Number.isFinite(val) && val > maxNum) maxNum = val;
+        }
+      }
+      return formatCodeWithPrefix(idPrefix, maxNum + 1 + attempt);
     }
 
     if (!counterRow) {
@@ -253,7 +402,15 @@ export async function allocateEventRegistrationCode(
         .from('registration_counters')
         .insert({ event_id: eventId, last_number: 1 });
       if (!insertCounterErr) {
-        return formatCodeWithPrefix(idPrefix, 1);
+        const candidate = formatCodeWithPrefix(idPrefix, 1);
+        const { data: existing } = await supabase
+          .from('registrations')
+          .select('id')
+          .eq('registration_code', candidate)
+          .maybeSingle();
+        if (!existing) {
+          return candidate;
+        }
       }
       continue;
     }
@@ -270,11 +427,474 @@ export async function allocateEventRegistrationCode(
       .maybeSingle();
 
     if (!updateErr && updated) {
-      return formatCodeWithPrefix(idPrefix, nextNumber);
+      const candidate = formatCodeWithPrefix(idPrefix, nextNumber);
+      const { data: existing } = await supabase
+        .from('registrations')
+        .select('id')
+        .eq('registration_code', candidate)
+        .maybeSingle();
+      if (!existing) {
+        return candidate;
+      }
+      // If an older pre-existing registration already uses this code (e.g., SB-0003 ahead of counter),
+      // advance cleanly on the next iteration without decrementing counters.
     }
   }
 
   throw new Error('Could not allocate a unique registration ID. Please try again.');
+}
+
+function escapeIlikeToken(token: string): string {
+  return token.replace(/[\\%_]/g, '\\$&');
+}
+
+interface RegisteredParticipantCandidate {
+  participant: Record<string, unknown>;
+  registrations: Array<{
+    id: string;
+    registration_code: string;
+    event_id: string;
+    status: string;
+    created_at: string;
+  }>;
+  match: ReturnType<typeof evaluateParticipantDuplicateMatch>;
+}
+
+async function findChildParentRegisteredCandidates(
+  supabase: SupabaseClient,
+  identity: NormalizedParticipantIdentity
+): Promise<RegisteredParticipantCandidate[]> {
+  const words = identity.childName.split(' ').filter(Boolean);
+  const pattern =
+    words.length > 0 ? `%${words.map(escapeIlikeToken).join('%')}%` : '%';
+
+  const { data: candidateParticipants, error: partErr } = await supabase
+    .from('participants')
+    .select('*')
+    .ilike('participant_name', pattern)
+    .order('created_at', { ascending: true });
+
+  if (partErr) throw partErr;
+
+  const sameChildParent = ((candidateParticipants || []) as Array<Record<string, unknown>>).filter(
+    (row) => {
+      const rowChild = normalizeName(String(row.participant_name || ''));
+      const rowParent = normalizeName(String(row.parent_name || ''));
+      return rowChild === identity.childName && rowParent === identity.parentName;
+    }
+  );
+
+  if (sameChildParent.length === 0) {
+    return [];
+  }
+
+  const candidateIds = sameChildParent.map((p) => String(p.id || '')).filter(Boolean);
+
+  // Include ALL registrations (including cancelled!) across ALL four events
+  const { data: regRows, error: regErr } = await supabase
+    .from('registrations')
+    .select('id, registration_code, participant_id, event_id, status, created_at')
+    .in('participant_id', candidateIds)
+    .order('created_at', { ascending: true });
+
+  if (regErr) throw regErr;
+
+  const regsByParticipant = new Map<string, RegisteredParticipantCandidate['registrations']>();
+  for (const reg of (regRows || []) as Array<Record<string, unknown>>) {
+    const pid = String(reg.participant_id || '');
+    if (!pid) continue;
+    const list = regsByParticipant.get(pid) || [];
+    list.push({
+      id: String(reg.id || ''),
+      registration_code: String(reg.registration_code || ''),
+      event_id: String(reg.event_id || ''),
+      status: String(reg.status || 'registered'),
+      created_at: String(reg.created_at || ''),
+    });
+    regsByParticipant.set(pid, list);
+  }
+
+  const results: RegisteredParticipantCandidate[] = [];
+  for (const part of sameChildParent) {
+    const pid = String(part.id || '');
+    const regs = regsByParticipant.get(pid) || [];
+    if (regs.length === 0) continue; // Only registered participants trigger duplicate/review checks
+    results.push({
+      participant: part,
+      registrations: regs,
+      match: evaluateParticipantDuplicateMatch(
+        {
+          participant_name: String(part.participant_name || ''),
+          parent_name: String(part.parent_name || ''),
+          mobile: String(part.mobile || ''),
+          address: String(part.address || ''),
+        },
+        identity
+      ),
+    });
+  }
+
+  return results;
+}
+
+export type GlobalRegistrationCreationResult =
+  | {
+      outcome: 'duplicate';
+    }
+  | {
+      outcome: 'review_required';
+      participant: Record<string, unknown>;
+      registration: Record<string, unknown>;
+    }
+  | {
+      outcome: 'created';
+      participant: Record<string, unknown>;
+      registration: Record<string, unknown>;
+    };
+
+async function insertParticipantForSubmission(
+  supabase: SupabaseClient,
+  input: {
+    participantName: string;
+    dob: string;
+    parentName: string;
+    mobile: string;
+    safeAddress: string;
+    allowReuseRegisteredIfConflict: boolean;
+  }
+): Promise<{
+  participant: Record<string, unknown>;
+  createdFresh: boolean;
+  reusedHistorical: boolean;
+}> {
+  const { data: createdPart, error: createPartErr } = await supabase
+    .from('participants')
+    .insert({
+      participant_name: input.participantName.trim(),
+      dob: input.dob,
+      parent_name: input.parentName.trim(),
+      mobile: input.mobile.trim(),
+      address: input.safeAddress,
+    })
+    .select('*')
+    .single();
+
+  if (!createPartErr && createdPart) {
+    return {
+      participant: createdPart as Record<string, unknown>,
+      createdFresh: true,
+      reusedHistorical: false,
+    };
+  }
+
+  // Handle legacy unique constraint on (normalized_name, dob) without altering historical records
+  if ((createPartErr as { code?: string } | null)?.code === '23505') {
+    const normChild = normalizeName(input.participantName);
+    const { data: existingDobMatches } = await supabase
+      .from('participants')
+      .select('*')
+      .eq('normalized_name', normChild)
+      .eq('dob', input.dob);
+
+    for (const candidate of (existingDobMatches || []) as Array<Record<string, unknown>>) {
+      const { data: candidateRegs } = await supabase
+        .from('registrations')
+        .select('id')
+        .eq('participant_id', String(candidate.id))
+        .limit(1);
+      if (!candidateRegs || candidateRegs.length === 0) {
+        const { data: updatedOrphan } = await supabase
+          .from('participants')
+          .update({
+            parent_name: input.parentName.trim(),
+            mobile: input.mobile.trim(),
+            address: input.safeAddress,
+          })
+          .eq('id', String(candidate.id))
+          .select('*')
+          .single();
+        return {
+          participant: (updatedOrphan || candidate) as Record<string, unknown>,
+          createdFresh: false,
+          reusedHistorical: false,
+        };
+      }
+    }
+
+    if (input.allowReuseRegisteredIfConflict && existingDobMatches && existingDobMatches.length > 0) {
+      // Preserve historical participant untouched; submitted details are saved in registration answers._submitted_profile
+      return {
+        participant: existingDobMatches[0] as Record<string, unknown>,
+        createdFresh: false,
+        reusedHistorical: true,
+      };
+    }
+  }
+
+  throw createPartErr || new Error('Failed to create participant record.');
+}
+
+async function insertRegistrationRecord(
+  supabase: SupabaseClient,
+  payload: {
+    registration_code: string;
+    participant_id: string;
+    event_id: string;
+    category_code: string;
+    answers: Record<string, unknown>;
+    preferredStatus: string;
+  }
+): Promise<Record<string, unknown>> {
+  const { data: inserted, error: insertErr } = await supabase
+    .from('registrations')
+    .insert({
+      registration_code: payload.registration_code,
+      participant_id: payload.participant_id,
+      event_id: payload.event_id,
+      category_code: payload.category_code,
+      answers: payload.answers,
+      status: payload.preferredStatus,
+      pdf_path: null,
+    })
+    .select('*')
+    .single();
+
+  if (!insertErr && inserted) {
+    return inserted as Record<string, unknown>;
+  }
+
+  // If `registrations.status` has a strict CHECK constraint disallowing 'pending_review',
+  // store status='registered' while keeping `_review_status: 'pending_review'` inside `answers`.
+  if (
+    payload.preferredStatus === 'pending_review' &&
+    insertErr &&
+    (insertErr as { code?: string }).code === '23514'
+  ) {
+    const { data: fallbackInserted, error: fallbackErr } = await supabase
+      .from('registrations')
+      .insert({
+        registration_code: payload.registration_code,
+        participant_id: payload.participant_id,
+        event_id: payload.event_id,
+        category_code: payload.category_code,
+        answers: payload.answers,
+        status: 'registered',
+        pdf_path: null,
+      })
+      .select('*')
+      .single();
+
+    if (!fallbackErr && fallbackInserted) {
+      return fallbackInserted as Record<string, unknown>;
+    }
+    throw fallbackErr || new Error('Failed to save registration for review.');
+  }
+
+  throw insertErr || new Error('Failed to save registration.');
+}
+
+export async function createGlobalUniqueRegistration(
+  supabase: SupabaseClient,
+  input: {
+    eventId: string;
+    idPrefix: string;
+    categoryCode: string;
+    participantName: string;
+    dob: string;
+    parentName: string;
+    mobile: string;
+    address: string;
+  }
+): Promise<GlobalRegistrationCreationResult> {
+  const safeAddress = input.address.trim() || 'Not Provided';
+  const identity = buildParticipantIdentityKey({
+    participant_name: input.participantName,
+    parent_name: input.parentName,
+    mobile: input.mobile,
+    address: safeAddress,
+  });
+
+  // 1. Prefer atomic PostgreSQL transaction RPC if installed in Supabase
+  const { data: rpcData, error: rpcErr } = await supabase.rpc(
+    'register_participant_globally',
+    {
+      p_event_id: input.eventId,
+      p_id_prefix: input.idPrefix,
+      p_category_code: input.categoryCode,
+      p_participant_name: input.participantName.trim(),
+      p_dob: input.dob,
+      p_parent_name: input.parentName.trim(),
+      p_mobile: input.mobile.trim(),
+      p_address: safeAddress,
+    }
+  );
+
+  if (!rpcErr && rpcData && typeof rpcData === 'object') {
+    const resObj = rpcData as {
+      outcome?: string;
+      duplicate?: boolean;
+      participant?: Record<string, unknown>;
+      registration?: Record<string, unknown>;
+    };
+    if (resObj.outcome === 'duplicate' || resObj.duplicate) {
+      return { outcome: 'duplicate' };
+    }
+    if (
+      resObj.outcome === 'review_required' &&
+      resObj.participant &&
+      resObj.registration
+    ) {
+      return {
+        outcome: 'review_required',
+        participant: resObj.participant,
+        registration: resObj.registration,
+      };
+    }
+    if (resObj.participant && resObj.registration) {
+      return {
+        outcome: 'created',
+        participant: resObj.participant,
+        registration: resObj.registration,
+      };
+    }
+  }
+
+  if (rpcErr && !isMissingRpcError(rpcErr)) {
+    throw rpcErr;
+  }
+
+  // 2. Concurrency-safe server fallback serialized per normalized (childName, parentName) pair
+  return withParticipantIdentityLock(identity.childParentLockKey, async () => {
+    const registeredCandidates = await findChildParentRegisteredCandidates(
+      supabase,
+      identity
+    );
+
+    const confirmedDuplicate = registeredCandidates.find(
+      (c) => c.match.outcome === 'duplicate'
+    );
+    if (confirmedDuplicate) {
+      return { outcome: 'duplicate' };
+    }
+
+    const reviewCandidates = registeredCandidates.filter(
+      (c) => c.match.outcome === 'review_required'
+    );
+    const needsReview = reviewCandidates.length > 0;
+
+    const {
+      participant: participantRecord,
+      createdFresh,
+    } = await insertParticipantForSubmission(supabase, {
+      participantName: input.participantName,
+      dob: input.dob,
+      parentName: input.parentName,
+      mobile: input.mobile,
+      safeAddress,
+      allowReuseRegisteredIfConflict: needsReview,
+    });
+
+    const participantId = String(participantRecord.id);
+
+    // Cross-container race guard BEFORE incrementing registration_counters (skip only when reusing a review-conflict ID)
+    if (createdFresh) {
+      const postInsertCandidates = await findChildParentRegisteredCandidates(
+        supabase,
+        identity
+      );
+      if (postInsertCandidates.some((c) => c.match.outcome === 'duplicate')) {
+        await supabase.from('participants').delete().eq('id', participantId);
+        return { outcome: 'duplicate' };
+      }
+    }
+
+    const registrationCode = await allocateEventRegistrationCode(
+      supabase,
+      input.eventId,
+      input.idPrefix
+    );
+
+    const matchedRegCodes = Array.from(
+      new Set(
+        reviewCandidates.flatMap((c) =>
+          c.registrations.map((r) => r.registration_code)
+        )
+      )
+    );
+    const matchedRegIds = Array.from(
+      new Set(
+        reviewCandidates.flatMap((c) => c.registrations.map((r) => r.id))
+      )
+    );
+
+    const answersPayload: Record<string, unknown> = needsReview
+      ? {
+          _review_status: 'pending_review',
+          _review_reason:
+            'Matched existing participant on Child Name + Parent Name, with different Mobile Number and Address.',
+          _matched_registration_codes: matchedRegCodes,
+          _matched_registration_ids: matchedRegIds,
+          _submitted_profile: {
+            participant_name: input.participantName.trim(),
+            dob: input.dob,
+            parent_name: input.parentName.trim(),
+            mobile: input.mobile.trim(),
+            address: safeAddress,
+          },
+        }
+      : {};
+
+    let insertedReg: Record<string, unknown>;
+    try {
+      insertedReg = await insertRegistrationRecord(supabase, {
+        registration_code: registrationCode,
+        participant_id: participantId,
+        event_id: input.eventId,
+        category_code: input.categoryCode,
+        answers: answersPayload,
+        preferredStatus: needsReview ? 'pending_review' : 'registered',
+      });
+    } catch (insertErr) {
+      if (createdFresh) {
+        await supabase.from('participants').delete().eq('id', participantId);
+      }
+      if ((insertErr as { code?: string } | null)?.code === '23505') {
+        return { outcome: 'duplicate' };
+      }
+      throw insertErr;
+    }
+
+    // Final cross-process race verification across all Condition A / B registered candidates
+    const finalCandidates = await findChildParentRegisteredCandidates(
+      supabase,
+      identity
+    );
+    const duplicateRegIds = finalCandidates
+      .filter((c) => c.match.outcome === 'duplicate')
+      .flatMap((c) => c.registrations.map((r) => r));
+
+    if (duplicateRegIds.length > 1) {
+      const sorted = [...duplicateRegIds].sort((a, b) => {
+        const t = a.created_at.localeCompare(b.created_at);
+        return t !== 0 ? t : a.id.localeCompare(b.id);
+      });
+      const winnerId = sorted[0]?.id;
+      const insertedId = String(insertedReg.id);
+      if (winnerId && winnerId !== insertedId) {
+        await supabase.from('registrations').delete().eq('id', insertedId);
+        if (createdFresh) {
+          await supabase.from('participants').delete().eq('id', participantId);
+        }
+        return { outcome: 'duplicate' };
+      }
+    }
+
+    return {
+      outcome: needsReview ? 'review_required' : 'created',
+      participant: participantRecord,
+      registration: insertedReg,
+    };
+  });
 }
 
 export async function uploadRegistrationAttachment(

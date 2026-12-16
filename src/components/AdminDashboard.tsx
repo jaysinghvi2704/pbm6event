@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type {
   AdminStatistics,
+  HistoricalDuplicateGroup,
   PortalBootstrapResponse,
   PortalEvent,
   RegistrationRecord,
@@ -38,6 +39,7 @@ interface AdminOverviewData {
   events: PortalEvent[];
   registrations: RegistrationRecord[];
   statistics: AdminStatistics | null;
+  historicalDuplicates?: HistoricalDuplicateGroup[];
   hasAdminEmailRestriction?: boolean;
   adminEmail?: string;
 }
@@ -52,6 +54,11 @@ function getIstDateString(isoTimestamp: string): string {
   const dt = new Date(isoTimestamp);
   if (Number.isNaN(dt.getTime())) return '';
   return new Date(dt.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function isPendingReviewReg(reg: RegistrationRecord): boolean {
+  if (reg.status === 'pending_review') return true;
+  return (reg.answers as Record<string, unknown> | undefined)?._review_status === 'pending_review';
 }
 
 export function AdminDashboard({
@@ -237,6 +244,39 @@ export function AdminDashboard({
     }
   }
 
+  async function handleReviewAction(reg: RegistrationRecord, action: 'approve' | 'reject') {
+    if (!accessToken) return;
+    setDeletingRowId(reg.id);
+    setOverviewError(null);
+    setBulkNotice(null);
+    try {
+      const res = await fetch(`/api/admin/registrations/${reg.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ reviewAction: action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOverviewError(data.error || 'Failed to update review status.');
+        return;
+      }
+      setBulkNotice(
+        action === 'approve'
+          ? `Approved flagged registration ${reg.registration_code}.`
+          : `Cancelled flagged registration ${reg.registration_code}.`
+      );
+      await fetchOverview(accessToken);
+      onPortalDataChanged();
+    } catch {
+      setOverviewError('Network error updating registration review status.');
+    } finally {
+      setDeletingRowId(null);
+    }
+  }
+
   function handleCopySql() {
     navigator.clipboard.writeText(NON_DESTRUCTIVE_SCHEMA_SQL);
     setCopiedSql(true);
@@ -326,7 +366,9 @@ export function AdminDashboard({
       if (filterCategoryCode !== 'all' && reg.category_code !== filterCategoryCode) {
         return false;
       }
-      if (filterStatus !== 'all' && reg.status !== filterStatus) {
+      if (filterStatus === 'pending_review') {
+        if (!isPendingReviewReg(reg)) return false;
+      } else if (filterStatus !== 'all' && reg.status !== filterStatus) {
         return false;
       }
       if (filterEventDate && ev?.event_date !== filterEventDate) {
@@ -934,6 +976,7 @@ export function AdminDashboard({
                 >
                   <option value="all">All Statuses</option>
                   <option value="registered">Registered</option>
+                  <option value="pending_review">Pending Review</option>
                   <option value="checked_in">Checked In</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
@@ -995,6 +1038,83 @@ export function AdminDashboard({
                 </div>
               </div>
             </div>
+
+            {overview.registrations.some(isPendingReviewReg) && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2.5">
+                <p className="font-semibold text-sm">
+                  Submissions Flagged for Admin Review ({overview.registrations.filter(isPendingReviewReg).length})
+                </p>
+                <p className="text-amber-900">
+                  These registrations matched an existing Child Name + Parent Name with a different mobile number and address. Review and approve or reject them below.
+                </p>
+                <div className="space-y-2">
+                  {overview.registrations.filter(isPendingReviewReg).map((reg) => {
+                    const submitted = ((reg.answers as Record<string, unknown>)?._submitted_profile || {}) as Record<string, string>;
+                    const matchedCodes = Array.isArray((reg.answers as Record<string, unknown>)?._matched_registration_codes)
+                      ? ((reg.answers as Record<string, unknown>)._matched_registration_codes as string[]).join(', ')
+                      : '';
+                    return (
+                      <div
+                        key={reg.id}
+                        className="p-3 rounded-xl bg-white border border-amber-200 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="space-y-0.5">
+                          <div>
+                            <span className="font-mono font-bold text-slate-900">{reg.registration_code}</span>{' '}
+                            · <span className="font-semibold">{submitted.participant_name || reg.participant?.participant_name}</span>{' '}
+                            (Parent: {submitted.parent_name || reg.participant?.parent_name})
+                          </div>
+                          <div className="text-amber-900">
+                            Submitted Mobile: {submitted.mobile || reg.participant?.mobile} · Address: {submitted.address || reg.participant?.address}
+                            {matchedCodes ? ` · Matches existing ID(s): ${matchedCodes}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={deletingRowId === reg.id}
+                            onClick={() => handleReviewAction(reg, 'approve')}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingRowId === reg.id}
+                            onClick={() => handleReviewAction(reg, 'reject')}
+                            className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {overview.historicalDuplicates && overview.historicalDuplicates.length > 0 && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
+                <p className="font-semibold">
+                  Historical Duplicate Entries Detected ({overview.historicalDuplicates.length})
+                </p>
+                <p className="text-amber-900">
+                  These records were preserved for committee review. New duplicate registrations across events are strictly blocked.
+                </p>
+                <ul className="space-y-1 text-amber-900">
+                  {overview.historicalDuplicates.slice(0, 5).map((dup) => (
+                    <li key={dup.identityKey}>
+                      <span className="font-semibold">{dup.participantName}</span> (Parent:{' '}
+                      {dup.parentName}) —{' '}
+                      {dup.entries
+                        .map((e) => `${e.registrationCode} (${e.eventName})`)
+                        .join(', ')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {bulkNotice && (
               <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-3">
@@ -1122,14 +1242,16 @@ export function AdminDashboard({
                                   </span>
                                   <span
                                     className={`text-[11px] font-semibold capitalize ${
-                                      reg.status === 'cancelled'
-                                        ? 'text-rose-700'
-                                        : reg.status === 'checked_in'
-                                          ? 'text-blue-700'
-                                          : 'text-emerald-700'
+                                      isPendingReviewReg(reg)
+                                        ? 'text-amber-700'
+                                        : reg.status === 'cancelled'
+                                          ? 'text-rose-700'
+                                          : reg.status === 'checked_in'
+                                            ? 'text-blue-700'
+                                            : 'text-emerald-700'
                                     }`}
                                   >
-                                    {reg.status.replace('_', ' ')}
+                                    {isPendingReviewReg(reg) ? 'pending review' : reg.status.replace('_', ' ')}
                                   </span>
                                 </div>
                                 <div className="text-sm font-semibold text-slate-900 mt-0.5">
@@ -1298,14 +1420,16 @@ export function AdminDashboard({
                                 <div>{reg.registration_code}</div>
                                 <div
                                   className={`text-[11px] font-sans font-semibold capitalize ${
-                                    reg.status === 'cancelled'
-                                      ? 'text-rose-700'
-                                      : reg.status === 'checked_in'
-                                        ? 'text-blue-700'
-                                        : 'text-emerald-700'
+                                    isPendingReviewReg(reg)
+                                      ? 'text-amber-700'
+                                      : reg.status === 'cancelled'
+                                        ? 'text-rose-700'
+                                        : reg.status === 'checked_in'
+                                          ? 'text-blue-700'
+                                          : 'text-emerald-700'
                                   }`}
                                 >
-                                  {reg.status.replace('_', ' ')}
+                                  {isPendingReviewReg(reg) ? 'pending review' : reg.status.replace('_', ' ')}
                                 </div>
                               </td>
                               <td className="px-3 py-3 font-semibold text-slate-900 whitespace-nowrap">

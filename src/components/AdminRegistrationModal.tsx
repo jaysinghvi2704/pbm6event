@@ -43,9 +43,9 @@ export function AdminRegistrationModal({
   const [status, setStatus] = useState<RegistrationStatus>(
     registration?.status || 'registered'
   );
-  const [answers, setAnswers] = useState<
-    Record<string, string | boolean | number>
-  >(registration?.answers || {});
+  const [answers, setAnswers] = useState<Record<string, unknown>>(
+    registration?.answers || {}
+  );
 
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -261,6 +261,7 @@ export function AdminRegistrationModal({
                 className="w-full px-3.5 min-h-[44px] sm:min-h-0 py-2 rounded-xl border border-slate-300 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
               >
                 <option value="registered">Registered</option>
+                <option value="pending_review">Pending Review</option>
                 <option value="checked_in">Checked In</option>
                 <option value="cancelled">Cancelled</option>
               </select>

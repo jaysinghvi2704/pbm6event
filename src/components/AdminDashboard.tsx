@@ -17,6 +17,12 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  getLocalizedCategoryName,
+  getLocalizedEventName,
+} from '../i18n/eventContent';
+import type { TranslationDictionary } from '../i18n/translations';
 import type {
   AdminStatistics,
   HistoricalDuplicateGroup,
@@ -61,11 +67,31 @@ function isPendingReviewReg(reg: RegistrationRecord): boolean {
   return (reg.answers as Record<string, unknown> | undefined)?._review_status === 'pending_review';
 }
 
+function getLocalizedRegStatusLabel(
+  reg: RegistrationRecord,
+  t: TranslationDictionary
+): string {
+  if (isPendingReviewReg(reg)) return t.statusPendingReview;
+  switch (reg.status) {
+    case 'registered':
+      return t.statusRegistered;
+    case 'confirmed':
+      return t.statusConfirmed;
+    case 'checked_in':
+      return t.statusCheckedIn;
+    case 'cancelled':
+      return t.statusCancelled;
+    default:
+      return String(reg.status || '').replace('_', ' ');
+  }
+}
+
 export function AdminDashboard({
   supabaseConfigured,
   portalData,
   onPortalDataChanged,
 }: AdminDashboardProps) {
+  const { lang, t, localizeError } = useLanguage();
   // Token strictly held in React memory (never persisted to localStorage/sessionStorage)
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [adminEmail, setAdminEmail] = useState<string>('');
@@ -106,7 +132,7 @@ export function AdminDashboard({
       });
       const contentType = res.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
-        setOverviewError(`Server returned an invalid response (HTTP ${res.status}).`);
+        setOverviewError(`${t.adminInvalidServerResp} (HTTP ${res.status})`);
         return;
       }
       const data = await res.json();
@@ -116,16 +142,16 @@ export function AdminDashboard({
         return;
       }
       if (!res.ok) {
-        setOverviewError(data.error || 'Failed to load admin dashboard.');
+        setOverviewError(localizeError(data.error) || t.adminLoginFailed);
         return;
       }
       setOverview(data as AdminOverviewData);
     } catch {
-      setOverviewError('Network error loading admin data.');
+      setOverviewError(t.adminReachServerFailed);
     } finally {
       setLoadingOverview(false);
     }
-  }, []);
+  }, [localizeError, t.adminInvalidServerResp, t.adminLoginFailed, t.adminReachServerFailed]);
 
   useEffect(() => {
     if (accessToken) {
@@ -148,19 +174,19 @@ export function AdminDashboard({
       });
       const contentType = res.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
-        setLoginError(`Authentication endpoint unavailable (HTTP ${res.status}). Verify Netlify Functions are deployed.`);
+        setLoginError(`${t.adminInvalidServerResp} (HTTP ${res.status})`);
         return;
       }
       const data = await res.json();
       if (!res.ok) {
-        setLoginError(data.error || 'Authentication failed.');
+        setLoginError(localizeError(data.error) || t.adminLoginFailed);
         return;
       }
       setAccessToken(data.accessToken);
       setAdminEmail(data.user?.email || loginEmail.trim());
       setLoginPassword('');
     } catch {
-      setLoginError('Unable to reach server for authentication.');
+      setLoginError(t.adminReachServerFailed);
     } finally {
       setLoginLoading(false);
     }
@@ -172,12 +198,35 @@ export function AdminDashboard({
     setAdminEmail('');
   }
 
+  async function handleDownloadRowPdf(reg: RegistrationRecord, ev: PortalEvent) {
+    if (!reg.participant) return;
+    setOverviewError(null);
+    try {
+      const matchingCat =
+        ev.age_categories.find((c) => c.category_code === reg.category_code) || null;
+      await downloadRegistrationReceiptPdf({
+        registration: reg,
+        participant: reg.participant,
+        event: ev,
+        ageCategory: matchingCat,
+        lang,
+      });
+    } catch (err) {
+      setOverviewError(
+        `${t.errPdfFailedPrefix} ${
+          err instanceof Error ? err.message : t.errUnexpectedResponse
+        }`
+      );
+    }
+  }
+
   async function handleExportAllEventsExcel(applyActiveFilters = false) {
     if (!accessToken) return;
     setExportingEventId('__all__');
     setOverviewError(null);
     try {
       const params = new URLSearchParams();
+      params.set('lang', lang);
       if (applyActiveFilters) {
         if (filterCategoryCode !== 'all') params.set('categoryCode', filterCategoryCode);
         if (filterStatus !== 'all') params.set('status', filterStatus);
@@ -193,20 +242,23 @@ export function AdminDashboard({
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        setOverviewError(errData.error || 'Excel export failed.');
+        setOverviewError(localizeError(errData.error) || t.errUnexpectedResponse);
         return;
       }
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = blobUrl;
-      a.download = 'Pushp-Baal-Mela-6_All-Events.xlsx';
+      a.download =
+        lang === 'hi'
+          ? 'Pushp-Baal-Mela-6_All-Events_Hindi.xlsx'
+          : 'Pushp-Baal-Mela-6_All-Events.xlsx';
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(blobUrl);
     } catch {
-      setOverviewError('Failed to download all events Excel file.');
+      setOverviewError(t.errNetworkRegister);
     } finally {
       setExportingEventId(null);
     }
@@ -218,6 +270,7 @@ export function AdminDashboard({
     setOverviewError(null);
     try {
       const params = new URLSearchParams();
+      params.set('lang', lang);
       if (applyActiveFilters) {
         if (filterCategoryCode !== 'all') params.set('categoryCode', filterCategoryCode);
         if (filterStatus !== 'all') params.set('status', filterStatus);
@@ -233,7 +286,7 @@ export function AdminDashboard({
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        setOverviewError(errData.error || 'Excel export failed.');
+        setOverviewError(localizeError(errData.error) || t.errUnexpectedResponse);
         return;
       }
       const blob = await res.blob();
@@ -241,13 +294,13 @@ export function AdminDashboard({
       const a = document.createElement('a');
       a.href = blobUrl;
       const safeTitle = event.name.replace(/[^a-zA-Z0-9]+/g, '-');
-      a.download = `Pushp-Baal-Mela-6_${event.id_prefix}_${safeTitle}.xlsx`;
+      a.download = `Pushp-Baal-Mela-6_${event.id_prefix}_${safeTitle}${lang === 'hi' ? '_Hindi' : ''}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(blobUrl);
     } catch {
-      setOverviewError('Failed to download Excel file.');
+      setOverviewError(t.errNetworkRegister);
     } finally {
       setExportingEventId(null);
     }
@@ -451,40 +504,32 @@ export function AdminDashboard({
               <KeyRound className="w-5 h-5" />
             </div>
             <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-              Administrator Login
+              {t.adminLoginTitle}
             </h1>
             <p className="text-sm text-slate-600">
-              Sign in with your Supabase administrator credentials to manage Pushp Baal Mela 6.0 registrations, events, and exports.
+              {t.adminLoginSubtitle}
             </p>
           </div>
 
           {apiUnreachable ? (
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-2">
-              <p className="font-semibold">Backend API Unreachable</p>
+              <p className="font-semibold">{t.adminApiUnreachableTitle}</p>
               <p>
-                {portalData?.setupError ||
-                  'Unable to reach the server API (/api/portal). Verify Netlify Functions and environment variables.'}
+                {localizeError(portalData?.setupError) || t.apiFailedDefaultMsg}
               </p>
               <button
                 type="button"
                 onClick={onPortalDataChanged}
                 className="px-3 py-1.5 rounded-lg bg-rose-700 text-white font-semibold cursor-pointer"
               >
-                Retry Connection
+                {t.retryConnection}
               </button>
             </div>
           ) : !isConfigured ? (
             <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-              <p className="font-semibold">Supabase Environment Variables Not Configured</p>
+              <p className="font-semibold">{t.adminEnvNotConfiguredTitle}</p>
               <p>
-                {portalData?.setupError || (
-                  <>
-                    Add <code className="font-mono">SUPABASE_URL</code>,{' '}
-                    <code className="font-mono">SUPABASE_ANON_KEY</code>, and{' '}
-                    <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> (or{' '}
-                    <code className="font-mono">SUPABASE_SECRET_KEY</code>) in your host environment variables to enable authentication.
-                  </>
-                )}
+                {localizeError(portalData?.setupError) || t.dbCredsInstructions}
               </p>
             </div>
           ) : null}
@@ -495,7 +540,7 @@ export function AdminDashboard({
                 htmlFor="admin-email"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Administrator Email
+                {t.adminEmailLabel}
               </label>
               <input
                 id="admin-email"
@@ -503,7 +548,7 @@ export function AdminDashboard({
                 required
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="committee@example.org"
+                placeholder={t.adminEmailPlaceholder}
                 className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
               />
             </div>
@@ -513,7 +558,7 @@ export function AdminDashboard({
                 htmlFor="admin-password"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Password
+                {t.adminPasswordLabel}
               </label>
               <input
                 id="admin-password"
@@ -521,7 +566,7 @@ export function AdminDashboard({
                 required
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="Enter password"
+                placeholder={t.adminPasswordPlaceholder}
                 className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
               />
             </div>
@@ -543,10 +588,10 @@ export function AdminDashboard({
               {loginLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Signing in...</span>
+                  <span>{t.adminSigningInBtn}</span>
                 </>
               ) : (
-                <span>Sign In to Admin Dashboard</span>
+                <span>{t.adminSignInBtn}</span>
               )}
             </button>
           </form>
@@ -562,7 +607,7 @@ export function AdminDashboard({
           <div className="px-2 sm:px-3 py-1.5 lg:py-2 lg:mb-2 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <span className="block text-[11px] sm:text-xs font-semibold text-slate-400">
-                Signed in as
+                {t.adminSignedInAs}
               </span>
               <span className="block text-xs font-semibold text-slate-900 truncate">
                 {adminEmail}
@@ -574,16 +619,16 @@ export function AdminDashboard({
               className="lg:hidden inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition-colors cursor-pointer shrink-0"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />
-              <span>Sign Out</span>
+              <span>{t.adminSignOut}</span>
             </button>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1.5 lg:gap-1">
             {[
-              { id: 'overview', label: 'Overview & Stats', icon: BarChart3 },
-              { id: 'registrations', label: 'Registrations', icon: Users },
-              { id: 'events', label: 'Events & Rules', icon: Settings2 },
-              { id: 'database', label: 'Database Setup', icon: Database },
+              { id: 'overview', label: t.adminTabOverview, icon: BarChart3 },
+              { id: 'registrations', label: t.adminTabRegistrations, icon: Users },
+              { id: 'events', label: t.adminTabEvents, icon: Settings2 },
+              { id: 'database', label: t.adminTabDatabase, icon: Database },
             ].map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -613,7 +658,7 @@ export function AdminDashboard({
             className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4 shrink-0" />
-            <span>Sign Out</span>
+            <span>{t.adminSignOut}</span>
           </button>
         </div>
       </aside>
@@ -622,17 +667,20 @@ export function AdminDashboard({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="text-xs text-slate-500">
-              <span>Admin Dashboard</span>
+              <span>{t.adminBreadcrumbRoot}</span>
               <span aria-hidden="true"> / </span>
-              <span className="text-slate-900 font-semibold capitalize">
-                {activeTab === 'events' ? 'Events & Rules' : activeTab}
+              <span className="text-slate-900 font-semibold">
+                {activeTab === 'overview' && t.adminTabOverview}
+                {activeTab === 'registrations' && t.adminTabRegistrations}
+                {activeTab === 'events' && t.adminTabEvents}
+                {activeTab === 'database' && t.adminTabDatabase}
               </span>
             </div>
             <h1 className="font-display text-2xl font-bold text-slate-900 mt-0.5">
-              {activeTab === 'overview' && 'Registration Overview & Statistics'}
-              {activeTab === 'registrations' && 'Participant Registration Management'}
-              {activeTab === 'events' && 'Events, Age Categories & Rules'}
-              {activeTab === 'database' && 'Supabase Integration & Schema'}
+              {activeTab === 'overview' && t.adminTitleOverview}
+              {activeTab === 'registrations' && t.adminTitleRegistrations}
+              {activeTab === 'events' && t.adminTitleEvents}
+              {activeTab === 'database' && t.adminTitleDatabase}
             </h1>
           </div>
 
@@ -648,7 +696,7 @@ export function AdminDashboard({
             <RefreshCw
               className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin' : ''}`}
             />
-            <span>Refresh Data</span>
+            <span>{t.adminRefreshData}</span>
           </button>
         </div>
 
@@ -663,39 +711,40 @@ export function AdminDashboard({
           <div className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200">
-                <span className="text-xs text-slate-500">Total Registrations</span>
+                <span className="text-xs text-slate-500">{t.adminTotalRegistrations}</span>
                 <p className="font-display text-3xl font-bold text-slate-900 mt-1 tabular-nums">
                   {overview.statistics.totalRegistrations}
                 </p>
                 <span className="text-xs text-slate-500 mt-1 block tabular-nums">
-                  {overview.statistics.confirmedRegistrations} active ·{' '}
-                  {overview.statistics.checkedInRegistrations} checked in ·{' '}
-                  {overview.statistics.cancelledRegistrations} cancelled
+                  {overview.statistics.confirmedRegistrations} {t.adminActiveWord} ·{' '}
+                  {overview.statistics.checkedInRegistrations} {t.adminCheckedInWord} ·{' '}
+                  {overview.statistics.cancelledRegistrations} {t.adminCancelledWord}
                 </span>
               </div>
 
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200">
-                <span className="text-xs text-slate-500">Registrations Today (IST)</span>
+                <span className="text-xs text-slate-500">{t.adminRegistrationsToday}</span>
                 <p className="font-display text-3xl font-bold text-slate-900 mt-1 tabular-nums">
                   {overview.statistics.registrationsToday}
                 </p>
                 <span className="text-xs text-slate-500 mt-1 block">
-                  Submitted today
+                  {t.adminSubmittedToday}
                 </span>
               </div>
 
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200">
-                <span className="text-xs text-slate-500">Events Status</span>
+                <span className="text-xs text-slate-500">{t.adminEventsStatus}</span>
                 <p className="font-display text-3xl font-bold text-slate-900 mt-1 tabular-nums">
                   {overview.statistics.openEvents} / {overview.statistics.totalEvents}
                 </p>
                 <span className="text-xs text-slate-500 mt-1 block tabular-nums">
-                  {overview.statistics.openEvents} open · {overview.statistics.closedEvents} closed
+                  {overview.statistics.openEvents} {t.adminOpenWord} ·{' '}
+                  {overview.statistics.closedEvents} {t.adminClosedWord}
                 </span>
               </div>
 
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200">
-                <span className="text-xs text-slate-500">Day-wise Breakdown</span>
+                <span className="text-xs text-slate-500">{t.adminDayWiseCount}</span>
                 <div className="mt-2 space-y-1 text-xs">
                   {(overview.statistics.dayWiseCounts?.length
                     ? overview.statistics.dayWiseCounts
@@ -716,7 +765,7 @@ export function AdminDashboard({
                       key={day.eventDate}
                       className="flex items-center justify-between text-slate-700"
                     >
-                      <span>{day.label}</span>
+                      <span>{formatReadableDate(day.eventDate, lang)}</span>
                       <span className="font-mono font-bold text-slate-900 tabular-nums">
                         {day.count}
                       </span>
@@ -731,7 +780,7 @@ export function AdminDashboard({
                 <div className="flex items-center gap-2">
                   <CalendarDays className="w-4 h-4 text-slate-400 shrink-0" />
                   <h2 className="font-display text-sm sm:text-base font-bold text-slate-900">
-                    Per-Event, Age-Category Counts &amp; Separate Excel Exports
+                    {t.adminPerEventTitle}
                   </h2>
                 </div>
                 <button
@@ -745,7 +794,7 @@ export function AdminDashboard({
                   ) : (
                     <FileSpreadsheet className="w-3.5 h-3.5" />
                   )}
-                  <span>Download All Events</span>
+                  <span>{t.adminDownloadAllEvents}</span>
                 </button>
               </div>
 
@@ -762,17 +811,22 @@ export function AdminDashboard({
                             </span>
                             <span className="text-slate-400">·</span>
                             <span className={evStat.isOpen ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-500'}>
-                              {evStat.isOpen ? 'Open' : 'Disabled'}
+                              {evStat.isOpen ? t.adminStatusOpen : t.adminStatusDisabled}
                             </span>
                             <span className="text-slate-400">·</span>
-                            <span className="text-slate-600">{formatReadableDate(evStat.eventDate)}</span>
+                            <span className="text-slate-600">
+                              {formatReadableDate(evStat.eventDate, lang)}
+                            </span>
                           </div>
                           <div className="font-medium text-slate-900 text-sm mt-0.5">
-                            {evStat.eventName}
+                            {evObj ? getLocalizedEventName(evObj, lang) : evStat.eventName}
                           </div>
                           <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
                             {evStat.categories
-                              .map((c) => `${c.categoryName}: ${c.count}`)
+                              .map(
+                                (c) =>
+                                  `${getLocalizedCategoryName(c.categoryName, lang)}: ${c.count}`
+                              )
                               .join(' · ')}
                           </div>
                         </div>
@@ -792,7 +846,7 @@ export function AdminDashboard({
                           ) : (
                             <FileSpreadsheet className="w-3.5 h-3.5" />
                           )}
-                          <span>Download .xlsx</span>
+                          <span>{t.adminDownloadXlsx}</span>
                         </button>
                       )}
                     </div>
@@ -804,12 +858,12 @@ export function AdminDashboard({
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                     <tr>
-                      <th className="px-4 py-3">Prefix</th>
-                      <th className="px-4 py-3">Event &amp; Age Categories</th>
-                      <th className="px-4 py-3">Event Date</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Active Count</th>
-                      <th className="px-4 py-3 text-right">Excel Export</th>
+                      <th className="px-4 py-3">{t.adminColPrefix}</th>
+                      <th className="px-4 py-3">{t.adminColEventCategories}</th>
+                      <th className="px-4 py-3">{t.adminColEventDate}</th>
+                      <th className="px-4 py-3">{t.adminColStatus}</th>
+                      <th className="px-4 py-3 text-right">{t.adminColActiveCount}</th>
+                      <th className="px-4 py-3 text-right">{t.adminColExcelExport}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -822,16 +876,19 @@ export function AdminDashboard({
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-medium text-slate-900">
-                              {evStat.eventName}
+                              {evObj ? getLocalizedEventName(evObj, lang) : evStat.eventName}
                             </div>
                             <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
                               {evStat.categories
-                                .map((c) => `${c.categoryName}: ${c.count}`)
+                                .map(
+                                  (c) =>
+                                    `${getLocalizedCategoryName(c.categoryName, lang)}: ${c.count}`
+                                )
                                 .join(' · ')}
                             </div>
                           </td>
                           <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                            {formatReadableDate(evStat.eventDate)}
+                            {formatReadableDate(evStat.eventDate, lang)}
                           </td>
                           <td className="px-4 py-3 text-xs font-semibold">
                             <span
@@ -839,7 +896,7 @@ export function AdminDashboard({
                                 evStat.isOpen ? 'text-emerald-700' : 'text-slate-500'
                               }
                             >
-                              {evStat.isOpen ? 'Open' : 'Disabled'}
+                              {evStat.isOpen ? t.adminStatusOpen : t.adminStatusDisabled}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right font-mono text-xs font-bold text-slate-900 tabular-nums">
@@ -858,7 +915,7 @@ export function AdminDashboard({
                                 ) : (
                                   <FileSpreadsheet className="w-3.5 h-3.5" />
                                 )}
-                                <span>Download .xlsx</span>
+                                <span>{t.adminDownloadXlsx}</span>
                               </button>
                             )}
                           </td>
@@ -876,7 +933,7 @@ export function AdminDashboard({
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-slate-400" />
                   <h2 className="font-display text-sm sm:text-base font-bold text-slate-900">
-                    Latest Registrations
+                    {t.adminLatestRegistrations}
                   </h2>
                 </div>
                 <button
@@ -884,75 +941,89 @@ export function AdminDashboard({
                   onClick={() => setActiveTab('registrations')}
                   className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline cursor-pointer"
                 >
-                  View All Registrations
+                  {t.adminViewAllRegistrations}
                 </button>
               </div>
 
               {overview.statistics.latestRegistrations.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-500">
-                  No registrations recorded yet.
+                  {t.adminNoRegistrationsYet}
                 </div>
               ) : (
                 <>
                   <div className="md:hidden divide-y divide-slate-200">
-                    {overview.statistics.latestRegistrations.map((item) => (
-                      <div key={item.id} className="p-4 space-y-1 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-slate-900">
-                            {item.registrationCode}
-                          </span>
-                          <span className="text-slate-500 tabular-nums">
-                            {new Date(item.createdAt).toLocaleString('en-IN', {
-                              timeZone: 'Asia/Kolkata',
-                            })}
-                          </span>
+                    {overview.statistics.latestRegistrations.map((item) => {
+                      const evObj = eventMap.get(item.eventId);
+                      return (
+                        <div key={item.id} className="p-4 space-y-1 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-slate-900">
+                              {item.registrationCode}
+                            </span>
+                            <span className="text-slate-500 tabular-nums">
+                              {new Date(item.createdAt).toLocaleString(
+                                lang === 'hi' ? 'hi-IN' : 'en-IN',
+                                { timeZone: 'Asia/Kolkata' }
+                              )}
+                            </span>
+                          </div>
+                          <div className="text-sm font-semibold text-slate-900">
+                            {item.participantName}
+                          </div>
+                          <div className="text-slate-600 tabular-nums">
+                            {item.parentName} · {item.mobile}
+                          </div>
+                          <div className="text-slate-700">
+                            {evObj ? getLocalizedEventName(evObj, lang) : item.eventName} (
+                            {getLocalizedCategoryName(item.categoryName, lang)})
+                          </div>
                         </div>
-                        <div className="text-sm font-semibold text-slate-900">
-                          {item.participantName}
-                        </div>
-                        <div className="text-slate-600 tabular-nums">
-                          {item.parentName} · {item.mobile}
-                        </div>
-                        <div className="text-slate-700">
-                          {item.eventName} ({item.categoryName})
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-600">
                         <tr>
-                          <th className="px-4 py-3">Reg ID</th>
-                          <th className="px-4 py-3">Child Name</th>
-                          <th className="px-4 py-3">Parent &amp; Mobile</th>
-                          <th className="px-4 py-3">Event &amp; Category</th>
-                          <th className="px-4 py-3">Registered (IST)</th>
+                          <th className="px-4 py-3">{t.adminColRegId}</th>
+                          <th className="px-4 py-3">{t.adminColChildName}</th>
+                          <th className="px-4 py-3">
+                            {t.adminColParentGuardian} · {t.adminColMobile}
+                          </th>
+                          <th className="px-4 py-3">
+                            {t.adminColEvent} · {t.adminColCategory}
+                          </th>
+                          <th className="px-4 py-3">{t.adminColRegisteredIst}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">
-                        {overview.statistics.latestRegistrations.map((item) => (
-                          <tr key={item.id} className="hover:bg-slate-50/70">
-                            <td className="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
-                              {item.registrationCode}
-                            </td>
-                            <td className="px-4 py-3 font-medium text-slate-900">
-                              {item.participantName}
-                            </td>
-                            <td className="px-4 py-3 text-slate-600 tabular-nums">
-                              {item.parentName} · {item.mobile}
-                            </td>
-                            <td className="px-4 py-3 text-slate-700">
-                              {item.eventName} ({item.categoryName})
-                            </td>
-                            <td className="px-4 py-3 text-slate-600 tabular-nums whitespace-nowrap">
-                              {new Date(item.createdAt).toLocaleString('en-IN', {
-                                timeZone: 'Asia/Kolkata',
-                              })}
-                            </td>
-                          </tr>
-                        ))}
+                        {overview.statistics.latestRegistrations.map((item) => {
+                          const evObj = eventMap.get(item.eventId);
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                                {item.registrationCode}
+                              </td>
+                              <td className="px-4 py-3 font-medium text-slate-900">
+                                {item.participantName}
+                              </td>
+                              <td className="px-4 py-3 text-slate-600 tabular-nums">
+                                {item.parentName} · {item.mobile}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700">
+                                {evObj ? getLocalizedEventName(evObj, lang) : item.eventName} (
+                                {getLocalizedCategoryName(item.categoryName, lang)})
+                              </td>
+                              <td className="px-4 py-3 text-slate-600 tabular-nums whitespace-nowrap">
+                                {new Date(item.createdAt).toLocaleString(
+                                  lang === 'hi' ? 'hi-IN' : 'en-IN',
+                                  { timeZone: 'Asia/Kolkata' }
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -973,7 +1044,7 @@ export function AdminDashboard({
                     type="search"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Child name, mobile, or Registration ID..."
+                    placeholder={t.adminSearchPlaceholder}
                     className="w-full pl-9 pr-3 min-h-[42px] sm:min-h-0 py-2 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
@@ -984,13 +1055,13 @@ export function AdminDashboard({
                     setFilterEventId(e.target.value);
                     setFilterCategoryCode('all');
                   }}
-                  aria-label="Filter by event"
+                  aria-label={t.adminAllEvents}
                   className="w-full min-w-0 px-3 min-h-[42px] sm:min-h-0 py-2 rounded-xl border border-slate-300 text-base sm:text-sm bg-white"
                 >
-                  <option value="all">All Events</option>
+                  <option value="all">{t.adminAllEvents}</option>
                   {overview.events.map((e) => (
                     <option key={e.id} value={e.id}>
-                      {e.name}
+                      {getLocalizedEventName(e, lang)}
                     </option>
                   ))}
                 </select>
@@ -998,10 +1069,10 @@ export function AdminDashboard({
                 <select
                   value={filterCategoryCode}
                   onChange={(e) => setFilterCategoryCode(e.target.value)}
-                  aria-label="Filter by age category"
+                  aria-label={t.adminAllCategories}
                   className="w-full min-w-0 px-3 min-h-[42px] sm:min-h-0 py-2 rounded-xl border border-slate-300 text-base sm:text-sm bg-white"
                 >
-                  <option value="all">All Age Categories</option>
+                  <option value="all">{t.adminAllCategories}</option>
                   {availableCategoryCodes.map((code) => (
                     <option key={code} value={code}>
                       {code}
@@ -1012,13 +1083,13 @@ export function AdminDashboard({
                 <select
                   value={filterEventDate}
                   onChange={(e) => setFilterEventDate(e.target.value)}
-                  aria-label="Filter by event date"
+                  aria-label={t.adminAllEventDates}
                   className="w-full min-w-0 px-3 min-h-[42px] sm:min-h-0 py-2 rounded-xl border border-slate-300 text-base sm:text-sm bg-white"
                 >
-                  <option value="">All Event Dates</option>
+                  <option value="">{t.adminAllEventDates}</option>
                   {availableEventDates.map((d) => (
                     <option key={d} value={d}>
-                      {formatReadableDate(d)}
+                      {formatReadableDate(d, lang)}
                     </option>
                   ))}
                 </select>
@@ -1026,21 +1097,21 @@ export function AdminDashboard({
                 <select
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
-                  aria-label="Filter by status"
+                  aria-label={t.adminAllStatuses}
                   className="w-full min-w-0 px-3 min-h-[42px] sm:min-h-0 py-2 rounded-xl border border-slate-300 text-base sm:text-sm bg-white"
                 >
-                  <option value="all">All Statuses</option>
-                  <option value="registered">Registered</option>
-                  <option value="pending_review">Pending Review</option>
-                  <option value="checked_in">Checked In</option>
-                  <option value="cancelled">Cancelled</option>
+                  <option value="all">{t.adminAllStatuses}</option>
+                  <option value="registered">{t.statusRegistered}</option>
+                  <option value="pending_review">{t.statusPendingReview}</option>
+                  <option value="checked_in">{t.statusCheckedIn}</option>
+                  <option value="cancelled">{t.statusCancelled}</option>
                 </select>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <label htmlFor="filter-reg-date" className="font-semibold text-slate-600">
-                    Registration Date:
+                    {t.adminFilterRegDate}
                   </label>
                   <input
                     id="filter-reg-date"
@@ -1062,7 +1133,7 @@ export function AdminDashboard({
                       }}
                       className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
-                      Clear Filters
+                      {t.adminClearFilters}
                     </button>
                   )}
                 </div>
@@ -1076,8 +1147,8 @@ export function AdminDashboard({
                       key={ev.id}
                       type="button"
                       disabled={exportingEventId === ev.id}
-                      onClick={() => handleExportExcel(ev, true)}
-                      title={`Export filtered ${ev.name} registrations to Excel`}
+                      onClick={() =>                      handleExportExcel(ev, true)}
+                      title={ev.name}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 whitespace-nowrap cursor-pointer"
                     >
                       {exportingEventId === ev.id ? (
@@ -1086,7 +1157,8 @@ export function AdminDashboard({
                         <FileSpreadsheet className="w-3.5 h-3.5" />
                       )}
                       <span>
-                        {ev.id_prefix} .xlsx{hasActiveFilters ? ' (Filtered)' : ''}
+                        {ev.id_prefix} .xlsx
+                        {hasActiveFilters ? ` ${t.adminFilteredSuffix}` : ''}
                       </span>
                     </button>
                   ))}
@@ -1095,7 +1167,7 @@ export function AdminDashboard({
                       type="button"
                       disabled={exportingEventId === '__all__'}
                       onClick={() => handleExportAllEventsExcel(true)}
-                      title="Download all four events in one workbook (one sheet per event)"
+                      title={t.adminDownloadAllEvents}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 whitespace-nowrap cursor-pointer disabled:opacity-60"
                     >
                       {exportingEventId === '__all__' ? (
@@ -1104,7 +1176,8 @@ export function AdminDashboard({
                         <FileSpreadsheet className="w-3.5 h-3.5" />
                       )}
                       <span>
-                        Download All Events{hasActiveFilters ? ' (Filtered)' : ''}
+                        {t.adminDownloadAllEvents}
+                        {hasActiveFilters ? ` ${t.adminFilteredSuffix}` : ''}
                       </span>
                     </button>
                   )}
@@ -1115,10 +1188,11 @@ export function AdminDashboard({
             {overview.registrations.some(isPendingReviewReg) && (
               <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2.5">
                 <p className="font-semibold text-sm">
-                  Submissions Flagged for Admin Review ({overview.registrations.filter(isPendingReviewReg).length})
+                  {t.adminFlaggedTitle} (
+                  {overview.registrations.filter(isPendingReviewReg).length})
                 </p>
                 <p className="text-amber-900">
-                  These registrations matched an existing Child Name + Parent Name with a different mobile number and address. Review and approve or reject them below.
+                  {t.adminFlaggedDesc}
                 </p>
                 <div className="space-y-2">
                   {overview.registrations.filter(isPendingReviewReg).map((reg) => {
@@ -1135,11 +1209,12 @@ export function AdminDashboard({
                           <div>
                             <span className="font-mono font-bold text-slate-900">{reg.registration_code}</span>{' '}
                             · <span className="font-semibold">{submitted.participant_name || reg.participant?.participant_name}</span>{' '}
-                            (Parent: {submitted.parent_name || reg.participant?.parent_name})
+                            ({t.adminParentPrefix} {submitted.parent_name || reg.participant?.parent_name})
                           </div>
                           <div className="text-amber-900">
-                            Submitted Mobile: {submitted.mobile || reg.participant?.mobile} · Address: {submitted.address || reg.participant?.address}
-                            {matchedCodes ? ` · Matches existing ID(s): ${matchedCodes}` : ''}
+                            {t.adminSubmittedMobile} {submitted.mobile || reg.participant?.mobile} ·{' '}
+                            {t.adminAddressShort} {submitted.address || reg.participant?.address}
+                            {matchedCodes ? ` · ${t.adminMatchesExistingIds} ${matchedCodes}` : ''}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1149,7 +1224,7 @@ export function AdminDashboard({
                             onClick={() => handleReviewAction(reg, 'approve')}
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer"
                           >
-                            Approve
+                            {t.adminApprove}
                           </button>
                           <button
                             type="button"
@@ -1157,7 +1232,7 @@ export function AdminDashboard({
                             onClick={() => handleReviewAction(reg, 'reject')}
                             className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 cursor-pointer"
                           >
-                            Reject
+                            {t.adminReject}
                           </button>
                         </div>
                       </div>
@@ -1170,18 +1245,21 @@ export function AdminDashboard({
             {overview.historicalDuplicates && overview.historicalDuplicates.length > 0 && (
               <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
                 <p className="font-semibold">
-                  Historical Duplicate Entries Detected ({overview.historicalDuplicates.length})
+                  {t.adminHistDupTitle} ({overview.historicalDuplicates.length})
                 </p>
                 <p className="text-amber-900">
-                  These records were preserved for committee review. New duplicate registrations across events are strictly blocked.
+                  {t.adminHistDupDesc}
                 </p>
                 <ul className="space-y-1 text-amber-900">
                   {overview.historicalDuplicates.slice(0, 5).map((dup) => (
                     <li key={dup.identityKey}>
-                      <span className="font-semibold">{dup.participantName}</span> (Parent:{' '}
+                      <span className="font-semibold">{dup.participantName}</span> ({t.adminParentPrefix}{' '}
                       {dup.parentName}) —{' '}
                       {dup.entries
-                        .map((e) => `${e.registrationCode} (${e.eventName})`)
+                        .map((e) => {
+                          const evObj = eventMap.get(e.eventId);
+                          return `${e.registrationCode} (${evObj ? getLocalizedEventName(evObj, lang) : e.eventName})`;
+                        })
                         .join(', ')}
                     </li>
                   ))}
@@ -1197,16 +1275,17 @@ export function AdminDashboard({
                   onClick={() => setBulkNotice(null)}
                   className="font-semibold underline cursor-pointer"
                 >
-                  Dismiss
+                  {t.adminDismiss}
                 </button>
               </div>
             )}
 
             <div className="p-3.5 rounded-2xl bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-slate-600 tabular-nums">
-                Showing <strong>{filteredRegistrations.length}</strong> of{' '}
-                <strong>{overview.registrations.length}</strong> registration(s)
-                {selectedIds.length > 0 && ` · ${selectedIds.length} selected`}
+                {t.adminShowingCountBefore} <strong>{filteredRegistrations.length}</strong>{' '}
+                {t.adminShowingCountMiddle}{' '}
+                <strong>{overview.registrations.length}</strong> {t.adminShowingCountAfter}
+                {selectedIds.length > 0 && ` · ${selectedIds.length} ${t.adminSelectedSuffix}`}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -1217,7 +1296,7 @@ export function AdminDashboard({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete Selected ({selectedIds.length})</span>
+                    <span>{t.adminDeleteSelected} ({selectedIds.length})</span>
                   </button>
                 )}
 
@@ -1229,14 +1308,16 @@ export function AdminDashboard({
                       onClick={() => handleBulkCleanup('selected')}
                       className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
                     >
-                      {bulkBusy ? 'Deleting...' : `Confirm Delete (${selectedIds.length})`}
+                      {bulkBusy
+                        ? t.adminDeletingBtn
+                        : `${t.adminConfirmDeleteBtn} (${selectedIds.length})`}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmBulkMode(null)}
                       className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
                     >
-                      Cancel
+                      {t.cancelBtn}
                     </button>
                   </div>
                 )}
@@ -1248,7 +1329,7 @@ export function AdminDashboard({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Clean Up Demo Registrations</span>
+                    <span>{t.adminCleanUpDemo}</span>
                   </button>
                 ) : (
                   <div className="inline-flex items-center gap-2">
@@ -1258,14 +1339,14 @@ export function AdminDashboard({
                       onClick={() => handleBulkCleanup('demo')}
                       className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
                     >
-                      {bulkBusy ? 'Cleaning...' : 'Confirm Demo Cleanup'}
+                      {bulkBusy ? t.adminCleaningBtn : t.adminConfirmDemoCleanup}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmBulkMode(null)}
                       className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
                     >
-                      Cancel
+                      {t.cancelBtn}
                     </button>
                   </div>
                 )}
@@ -1276,8 +1357,8 @@ export function AdminDashboard({
               {filteredRegistrations.length === 0 ? (
                 <div className="p-10 text-center text-sm text-slate-500">
                   {overview.registrations.length === 0
-                    ? 'No participant registrations recorded yet.'
-                    : 'No registrations match the current search and filters.'}
+                    ? t.adminNoRegistrationsYet
+                    : t.adminNoRegMatchFilters}
                 </div>
               ) : (
                 <>
@@ -1293,7 +1374,7 @@ export function AdminDashboard({
                             <label className="flex items-start gap-2.5 min-w-0 cursor-pointer">
                               <input
                                 type="checkbox"
-                                aria-label={`Select registration ${reg.registration_code}`}
+                                aria-label={reg.registration_code}
                                 checked={isChecked}
                                 onChange={(e) => {
                                   if (e.target.checked) {
@@ -1314,7 +1395,7 @@ export function AdminDashboard({
                                     {reg.registration_code}
                                   </span>
                                   <span
-                                    className={`text-[11px] font-semibold capitalize ${
+                                    className={`text-[11px] font-semibold ${
                                       isPendingReviewReg(reg)
                                         ? 'text-amber-700'
                                         : reg.status === 'cancelled'
@@ -1324,40 +1405,46 @@ export function AdminDashboard({
                                             : 'text-emerald-700'
                                     }`}
                                   >
-                                    {isPendingReviewReg(reg) ? 'pending review' : reg.status.replace('_', ' ')}
+                                    {getLocalizedRegStatusLabel(reg, t)}
                                   </span>
                                 </div>
                                 <div className="text-sm font-semibold text-slate-900 mt-0.5">
-                                  {part?.participant_name || 'Participant'}
+                                  {part?.participant_name || t.regParticipantLabel}
                                 </div>
                               </div>
                             </label>
                             <span className="text-[11px] text-slate-500 tabular-nums shrink-0">
-                              {new Date(reg.created_at).toLocaleDateString('en-IN', {
-                                timeZone: 'Asia/Kolkata',
-                              })}
+                              {new Date(reg.created_at).toLocaleDateString(
+                                lang === 'hi' ? 'hi-IN' : 'en-IN',
+                                { timeZone: 'Asia/Kolkata' }
+                              )}
                             </span>
                           </div>
 
                           <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-slate-600 pl-6">
                             <div>
-                              <span className="text-slate-400">DOB: </span>
+                              <span className="text-slate-400">{t.adminDobShort} </span>
                               <span className="tabular-nums">
-                                {part?.dob ? formatReadableDate(part.dob) : '—'}
+                                {part?.dob ? formatReadableDate(part.dob, lang) : '—'}
                               </span>
                             </div>
                             <div>
-                              <span className="text-slate-400">Mobile: </span>
+                              <span className="text-slate-400">{t.adminMobileShort} </span>
                               <span className="font-mono tabular-nums">{part?.mobile || '—'}</span>
                             </div>
                             <div className="col-span-2">
-                              <span className="text-slate-400">Parent: </span>
+                              <span className="text-slate-400">{t.adminParentShort} </span>
                               <span>{part?.parent_name || '—'}</span>
                             </div>
                             <div className="col-span-2">
-                              <span className="text-slate-400">Event: </span>
+                              <span className="text-slate-400">{t.adminEventShort} </span>
                               <span className="font-medium text-slate-800">
-                                {ev?.name || reg.event_id} ({reg.category_name || reg.category_code})
+                                {ev ? getLocalizedEventName(ev, lang) : reg.event_id} (
+                                {getLocalizedCategoryName(
+                                  reg.category_name || reg.category_code,
+                                  lang
+                                )}
+                                )
                               </span>
                             </div>
                           </div>
@@ -1366,22 +1453,11 @@ export function AdminDashboard({
                             {ev && part && (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  const matchingCat =
-                                    ev.age_categories.find(
-                                      (c) => c.category_code === reg.category_code
-                                    ) || null;
-                                  downloadRegistrationReceiptPdf({
-                                    registration: reg,
-                                    participant: part,
-                                    event: ev,
-                                    ageCategory: matchingCat,
-                                  });
-                                }}
+                                onClick={() => handleDownloadRowPdf(reg, ev)}
                                 className="inline-flex items-center gap-1 px-3 min-h-[38px] rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                               >
                                 <Download className="w-3.5 h-3.5" />
-                                <span>PDF</span>
+                                <span>{t.adminPdfBtn}</span>
                               </button>
                             )}
                             <button
@@ -1389,7 +1465,7 @@ export function AdminDashboard({
                               onClick={() => setSelectedRegistration(reg)}
                               className="px-3 min-h-[38px] rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                             >
-                              Edit
+                              {t.adminEditBtn}
                             </button>
                             {confirmRowDeleteId === reg.id ? (
                               <div className="inline-flex items-center gap-1.5">
@@ -1399,25 +1475,25 @@ export function AdminDashboard({
                                   onClick={() => handleDeleteSingleRow(reg)}
                                   className="px-3 min-h-[38px] rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 cursor-pointer"
                                 >
-                                  {deletingRowId === reg.id ? '...' : 'Confirm'}
+                                  {deletingRowId === reg.id ? '...' : t.adminConfirmShort}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmRowDeleteId(null)}
                                   className="px-3 min-h-[38px] rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
                                 >
-                                  No
+                                  {t.adminNoShort}
                                 </button>
                               </div>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => setConfirmRowDeleteId(reg.id)}
-                                title="Delete Registration"
+                                title={t.adminDeleteRegTooltip}
                                 className="inline-flex items-center gap-1 px-3 min-h-[38px] rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
-                                <span>Delete</span>
+                                <span>{t.adminDeleteBtn}</span>
                               </button>
                             )}
                           </div>
@@ -1433,7 +1509,7 @@ export function AdminDashboard({
                           <th className="px-3 py-3 w-9">
                             <input
                               type="checkbox"
-                              aria-label="Select all filtered registrations"
+                              aria-label={t.adminAllEvents}
                               checked={
                                 filteredRegistrations.length > 0 &&
                                 filteredRegistrations.every((r) =>
@@ -1450,17 +1526,17 @@ export function AdminDashboard({
                               className="rounded border-slate-300"
                             />
                           </th>
-                          <th className="px-3 py-3 whitespace-nowrap">Registration ID</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Child Name</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Date of Birth</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Parent / Guardian</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Mobile</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Address / Locality</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Event Name</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Age Category</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Reg. Date</th>
-                          <th className="px-3 py-3 whitespace-nowrap">Event Date</th>
-                          <th className="px-3 py-3 text-right whitespace-nowrap">Actions</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColRegId}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColChildName}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColDob}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColParentGuardian}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColMobile}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColAddressLocality}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColEventName}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColAgeCategory}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColRegDate}</th>
+                          <th className="px-3 py-3 whitespace-nowrap">{t.adminColEventDate}</th>
+                          <th className="px-3 py-3 text-right whitespace-nowrap">{t.adminColActions}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">
@@ -1473,7 +1549,7 @@ export function AdminDashboard({
                               <td className="px-3 py-3">
                                 <input
                                   type="checkbox"
-                                  aria-label={`Select registration ${reg.registration_code}`}
+                                  aria-label={reg.registration_code}
                                   checked={isChecked}
                                   onChange={(e) => {
                                     if (e.target.checked) {
@@ -1492,7 +1568,7 @@ export function AdminDashboard({
                               <td className="px-3 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">
                                 <div>{reg.registration_code}</div>
                                 <div
-                                  className={`text-[11px] font-sans font-semibold capitalize ${
+                                  className={`text-[11px] font-sans font-semibold ${
                                     isPendingReviewReg(reg)
                                       ? 'text-amber-700'
                                       : reg.status === 'cancelled'
@@ -1502,14 +1578,14 @@ export function AdminDashboard({
                                           : 'text-emerald-700'
                                   }`}
                                 >
-                                  {isPendingReviewReg(reg) ? 'pending review' : reg.status.replace('_', ' ')}
+                                  {getLocalizedRegStatusLabel(reg, t)}
                                 </div>
                               </td>
                               <td className="px-3 py-3 font-semibold text-slate-900 whitespace-nowrap">
-                                {part?.participant_name || 'Participant'}
+                                {part?.participant_name || t.regParticipantLabel}
                               </td>
                               <td className="px-3 py-3 text-slate-600 tabular-nums whitespace-nowrap">
-                                {part?.dob ? formatReadableDate(part.dob) : '—'}
+                                {part?.dob ? formatReadableDate(part.dob, lang) : '—'}
                               </td>
                               <td className="px-3 py-3 text-slate-700 whitespace-nowrap">
                                 {part?.parent_name || '—'}
@@ -1518,44 +1594,37 @@ export function AdminDashboard({
                                 {part?.mobile || '—'}
                               </td>
                               <td className="px-3 py-3 text-slate-600 max-w-[160px] truncate">
-                                {part?.address || 'Not Provided'}
+                                {part?.address || t.adminNotProvided}
                               </td>
                               <td className="px-3 py-3 font-medium text-slate-900 whitespace-nowrap">
-                                {ev?.name || reg.event_id}
+                                {ev ? getLocalizedEventName(ev, lang) : reg.event_id}
                               </td>
                               <td className="px-3 py-3 text-slate-700 whitespace-nowrap">
-                                {reg.category_name || reg.category_code}
+                                {getLocalizedCategoryName(
+                                  reg.category_name || reg.category_code,
+                                  lang
+                                )}
                               </td>
                               <td className="px-3 py-3 text-slate-600 tabular-nums whitespace-nowrap">
-                                {new Date(reg.created_at).toLocaleDateString('en-IN', {
-                                  timeZone: 'Asia/Kolkata',
-                                })}
+                                {new Date(reg.created_at).toLocaleDateString(
+                                  lang === 'hi' ? 'hi-IN' : 'en-IN',
+                                  { timeZone: 'Asia/Kolkata' }
+                                )}
                               </td>
                               <td className="px-3 py-3 text-slate-600 tabular-nums whitespace-nowrap">
-                                {ev?.event_date ? formatReadableDate(ev.event_date) : '—'}
+                                {ev?.event_date ? formatReadableDate(ev.event_date, lang) : '—'}
                               </td>
                               <td className="px-3 py-3 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1">
                                   {ev && part && (
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        const matchingCat =
-                                          ev.age_categories.find(
-                                            (c) => c.category_code === reg.category_code
-                                          ) || null;
-                                        downloadRegistrationReceiptPdf({
-                                          registration: reg,
-                                          participant: part,
-                                          event: ev,
-                                          ageCategory: matchingCat,
-                                        });
-                                      }}
-                                      title="Download PDF Receipt"
+                                      onClick={() => handleDownloadRowPdf(reg, ev)}
+                                      title={t.adminDownloadPdfTooltip}
                                       className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                                     >
                                       <Download className="w-3.5 h-3.5" />
-                                      <span>PDF</span>
+                                      <span>{t.adminPdfBtn}</span>
                                     </button>
                                   )}
                                   <button
@@ -1563,7 +1632,7 @@ export function AdminDashboard({
                                     onClick={() => setSelectedRegistration(reg)}
                                     className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                                   >
-                                    Edit
+                                    {t.adminEditBtn}
                                   </button>
                                   {confirmRowDeleteId === reg.id ? (
                                     <div className="inline-flex items-center gap-1">
@@ -1573,21 +1642,21 @@ export function AdminDashboard({
                                         onClick={() => handleDeleteSingleRow(reg)}
                                         className="px-2 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 cursor-pointer"
                                       >
-                                        {deletingRowId === reg.id ? '...' : 'Confirm'}
+                                        {deletingRowId === reg.id ? '...' : t.adminConfirmShort}
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setConfirmRowDeleteId(null)}
                                         className="px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
                                       >
-                                        No
+                                        {t.adminNoShort}
                                       </button>
                                     </div>
                                   ) : (
                                     <button
                                       type="button"
                                       onClick={() => setConfirmRowDeleteId(reg.id)}
-                                      title="Delete Registration"
+                                      title={t.adminDeleteRegTooltip}
                                       className="p-1.5 rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -1628,10 +1697,10 @@ export function AdminDashboard({
             <div className="p-6 rounded-2xl bg-white border border-slate-200 space-y-4">
               <div>
                 <h2 className="font-display text-lg font-bold text-slate-900">
-                  Existing Supabase Tables Connected
+                  {t.adminDbConnectedTitle}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Connected directly to your existing database schema without altering or dropping tables.
+                  {t.adminDbConnectedSubtitle}
                 </p>
               </div>
 
@@ -1643,7 +1712,7 @@ export function AdminDashboard({
                   { name: 'participants', ready: true },
                   { name: 'registrations', ready: true },
                   {
-                    name: 'event_rules (optional)',
+                    name: `event_rules ${t.adminOptionalTag}`,
                     ready: Boolean(overview?.rulesTableReady),
                   },
                 ].map((table) => (
@@ -1657,7 +1726,7 @@ export function AdminDashboard({
                   >
                     <div className="font-mono font-bold">{table.name}</div>
                     <div className="mt-1">
-                      {table.ready ? 'Connected' : 'Optional — run SQL below to install'}
+                      {table.ready ? t.adminDbConnectedShort : t.adminDbOptionalMissing}
                     </div>
                   </div>
                 ))}
@@ -1668,10 +1737,10 @@ export function AdminDashboard({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-lg font-bold text-slate-900">
-                    Optional Non-Destructive SQL Enhancement
+                    {t.adminSqlTitle}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Adds event_rules, private storage bucket, and atomic cleanup functions.
+                    {t.adminSqlEnhancementDesc}
                   </p>
                 </div>
                 <button
@@ -1682,12 +1751,12 @@ export function AdminDashboard({
                   {copiedSql ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      <span>Copied SQL</span>
+                      <span>{t.adminCopied}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      <span>Copy SQL Script</span>
+                      <span>{t.adminCopySqlScript}</span>
                     </>
                   )}
                 </button>

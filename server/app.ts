@@ -38,6 +38,14 @@ import {
   formatTime12h,
   parseIsoDate,
 } from '../src/utils/eligibility.ts';
+import type { AppLanguage } from '../src/i18n/translations.ts';
+import {
+  getLocalizedCategoryName,
+  getLocalizedEventHeadline,
+  getLocalizedEventName,
+  getLocalizedEventVenue,
+  getLocalizedSecondaryHeadline,
+} from '../src/i18n/eventContent.ts';
 
 function getTodayIstIsoDate(now = new Date()): string {
   const istMs = now.getTime() + 5.5 * 60 * 60 * 1000;
@@ -62,6 +70,17 @@ export const EVENT_EXPORT_HEADERS = [
   'Parent / Guardian Name',
   'Mobile Number',
   'Complete Address',
+] as const;
+
+export const EVENT_EXPORT_HEADERS_HI = [
+  'क्र. सं.',
+  'पंजीकरण आईडी',
+  'प्रतिभागी का नाम',
+  'जन्म तिथि',
+  'आयु वर्ग',
+  'माता-पिता / अभिभावक का नाम',
+  'मोबाइल नंबर',
+  'पूरा पता',
 ] as const;
 
 export function parseRegistrationCodeNumber(code: string): number {
@@ -94,25 +113,51 @@ export function addEventWorksheetToWorkbook(
   event: PortalEvent,
   registrations: RegistrationRecord[],
   participantMap: Map<string, ParticipantRecord>,
-  usedSheetNames?: Set<string>
+  usedSheetNames?: Set<string>,
+  lang: AppLanguage = 'en'
 ): ExcelJS.Worksheet {
   const sheetNames = usedSheetNames || new Set<string>();
   const sheetName = makeUniqueSheetName(`${event.id_prefix}-${event.name}`, sheetNames);
   const sheet = workbook.addWorksheet(sheetName);
 
-  const eventHeading = event.subtitle
-    ? `${event.name} – ${event.subtitle}`
-    : event.name;
+  const headers = lang === 'hi' ? EVENT_EXPORT_HEADERS_HI : EVENT_EXPORT_HEADERS;
+
+  let eventHeading: string;
+  if (lang === 'hi') {
+    const localizedName = getLocalizedEventName(event, 'hi');
+    const localizedSub =
+      event.id === 'fancy_dress'
+        ? getLocalizedEventHeadline(event, 'hi')
+        : getLocalizedSecondaryHeadline(event, 'hi');
+    eventHeading =
+      localizedSub && localizedSub !== localizedName
+        ? event.id === 'fancy_dress'
+          ? `${localizedSub} – ${localizedName}`
+          : `${localizedName} – ${localizedSub}`
+        : localizedName;
+  } else {
+    eventHeading = event.subtitle ? `${event.name} – ${event.subtitle}` : event.name;
+  }
+
   const timeDisplay = event.reporting_time
-    ? `Reporting ${formatTime12h(event.reporting_time)} · Starts ${formatTime12h(event.start_time)}`
-    : `${formatTime12h(event.start_time)} onwards`;
-  const scheduleLine = `Date: ${formatReadableDate(event.event_date)}   |   Time: ${timeDisplay}   |   Venue: ${event.venue}`;
+    ? lang === 'hi'
+      ? `रिपोर्टिंग ${formatTime12h(event.reporting_time, 'hi')} · प्रारंभ ${formatTime12h(event.start_time, 'hi')}`
+      : `Reporting ${formatTime12h(event.reporting_time, 'en')} · Starts ${formatTime12h(event.start_time, 'en')}`
+    : lang === 'hi'
+      ? `${formatTime12h(event.start_time, 'hi')} से`
+      : `${formatTime12h(event.start_time, 'en')} onwards`;
+
+  const localizedVenue = getLocalizedEventVenue(event, lang);
+  const scheduleLine =
+    lang === 'hi'
+      ? `तिथि: ${formatReadableDate(event.event_date, 'hi')}   |   समय: ${timeDisplay}   |   स्थान: ${localizedVenue}`
+      : `Date: ${formatReadableDate(event.event_date, 'en')}   |   Time: ${timeDisplay}   |   Venue: ${localizedVenue}`;
 
   // Row 1: Prominent Event Name Heading
   const titleRow = sheet.addRow([eventHeading]);
-  sheet.mergeCells(1, 1, 1, EVENT_EXPORT_HEADERS.length);
+  sheet.mergeCells(1, 1, 1, headers.length);
   titleRow.height = 34;
-  for (let col = 1; col <= EVENT_EXPORT_HEADERS.length; col += 1) {
+  for (let col = 1; col <= headers.length; col += 1) {
     const cell = titleRow.getCell(col);
     cell.font = { name: 'Calibri', bold: true, size: 15, color: { argb: 'FF0F172A' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
@@ -120,15 +165,15 @@ export function addEventWorksheetToWorkbook(
     cell.border = {
       top: { style: 'thin', color: { argb: 'FF94A3B8' } },
       left: col === 1 ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
-      right: col === EVENT_EXPORT_HEADERS.length ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
+      right: col === headers.length ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
     };
   }
 
   // Row 2: Event Date, Time & Venue
   const metaRow = sheet.addRow([scheduleLine]);
-  sheet.mergeCells(2, 1, 2, EVENT_EXPORT_HEADERS.length);
+  sheet.mergeCells(2, 1, 2, headers.length);
   metaRow.height = 24;
-  for (let col = 1; col <= EVENT_EXPORT_HEADERS.length; col += 1) {
+  for (let col = 1; col <= headers.length; col += 1) {
     const cell = metaRow.getCell(col);
     cell.font = { name: 'Calibri', bold: false, size: 10.5, color: { argb: 'FF334155' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
@@ -136,7 +181,7 @@ export function addEventWorksheetToWorkbook(
     cell.border = {
       bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
       left: col === 1 ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
-      right: col === EVENT_EXPORT_HEADERS.length ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
+      right: col === headers.length ? { style: 'thin', color: { argb: 'FF94A3B8' } } : undefined,
     };
   }
 
@@ -145,9 +190,9 @@ export function addEventWorksheetToWorkbook(
   spacerRow.height = 10;
 
   // Row 4: Exact 8 Table Headers
-  const headerRow = sheet.addRow([...EVENT_EXPORT_HEADERS]);
+  const headerRow = sheet.addRow([...headers]);
   headerRow.height = 28;
-  for (let col = 1; col <= EVENT_EXPORT_HEADERS.length; col += 1) {
+  for (let col = 1; col <= headers.length; col += 1) {
     const cell = headerRow.getCell(col);
     const isCentered = col === 1 || col === 2 || col === 4 || col === 7;
     cell.font = { name: 'Calibri', bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
@@ -166,7 +211,7 @@ export function addEventWorksheetToWorkbook(
   }
 
   const categoryNameMap = new Map(
-    event.age_categories.map((c) => [c.category_code, c.category_name])
+    event.age_categories.map((c) => [c.category_code, getLocalizedCategoryName(c.category_name, lang)])
   );
 
   // Strict event isolation + ascending numerical sort by Registration ID
@@ -189,9 +234,12 @@ export function addEventWorksheetToWorkbook(
     const part = participantMap.get(r.participant_id);
     const regIdText = String(sanitizeSpreadsheetCell(r.registration_code || ''));
     const participantNameText = String(sanitizeSpreadsheetCell(part?.participant_name || ''));
-    const dobText = part?.dob ? formatReadableDate(part.dob) : '';
+    const dobText = part?.dob ? formatReadableDate(part.dob, lang) : '';
     const categoryText = String(
-      sanitizeSpreadsheetCell(categoryNameMap.get(r.category_code) || r.category_code || '')
+      sanitizeSpreadsheetCell(
+        categoryNameMap.get(r.category_code) ||
+          getLocalizedCategoryName(r.category_code || '', lang)
+      )
     );
     const parentNameText = String(sanitizeSpreadsheetCell(part?.parent_name || ''));
     const mobileText = String(sanitizeSpreadsheetCell(part?.mobile || ''));
@@ -271,26 +319,28 @@ export function addEventWorksheetToWorkbook(
 export async function buildEventExportWorkbook(
   event: PortalEvent,
   registrations: RegistrationRecord[],
-  participantMap: Map<string, ParticipantRecord>
+  participantMap: Map<string, ParticipantRecord>,
+  lang: AppLanguage = 'en'
 ): Promise<ExcelJS.Workbook> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Pushp Baal Mela 6.0 Committee';
   workbook.created = new Date();
-  addEventWorksheetToWorkbook(workbook, event, registrations, participantMap);
+  addEventWorksheetToWorkbook(workbook, event, registrations, participantMap, undefined, lang);
   return workbook;
 }
 
 export async function buildAllEventsExportWorkbook(
   events: PortalEvent[],
   registrations: RegistrationRecord[],
-  participantMap: Map<string, ParticipantRecord>
+  participantMap: Map<string, ParticipantRecord>,
+  lang: AppLanguage = 'en'
 ): Promise<ExcelJS.Workbook> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Pushp Baal Mela 6.0 Committee';
   workbook.created = new Date();
   const usedNames = new Set<string>();
   for (const event of events) {
-    addEventWorksheetToWorkbook(workbook, event, registrations, participantMap, usedNames);
+    addEventWorksheetToWorkbook(workbook, event, registrations, participantMap, usedNames, lang);
   }
   return workbook;
 }
@@ -2305,13 +2355,22 @@ export function createApiApp() {
         return true;
       });
 
+      const lang: AppLanguage =
+        String(req.query.lang || '').toLowerCase() === 'hi' ? 'hi' : 'en';
+
       const workbook = await buildAllEventsExportWorkbook(
         allEvents,
         filteredRegistrations,
-        participantMap
+        participantMap,
+        lang
       );
       const xlsxBuffer = await workbook.xlsx.writeBuffer();
       const buffer = Buffer.from(xlsxBuffer);
+
+      const allEventsFilename =
+        lang === 'hi'
+          ? 'Pushp-Baal-Mela-6_All-Events_Hindi.xlsx'
+          : 'Pushp-Baal-Mela-6_All-Events.xlsx';
 
       res.setHeader(
         'Content-Type',
@@ -2319,7 +2378,7 @@ export function createApiApp() {
       );
       res.setHeader(
         'Content-Disposition',
-        'attachment; filename="Pushp-Baal-Mela-6_All-Events.xlsx"'
+        `attachment; filename="${allEventsFilename}"`
       );
       res.send(buffer);
     } catch (err) {
@@ -2394,16 +2453,21 @@ export function createApiApp() {
         return true;
       });
 
+      const lang: AppLanguage =
+        String(req.query.lang || '').toLowerCase() === 'hi' ? 'hi' : 'en';
+
       const workbook = await buildEventExportWorkbook(
         event,
         registrations,
-        participantMap
+        participantMap,
+        lang
       );
 
+      const langSuffix = lang === 'hi' ? '_Hindi' : '';
       const fileSlug =
-        `Pushp-Baal-Mela-6_${event.id_prefix}_${event.name.replace(/[^a-zA-Z0-9]+/g, '-')}`.slice(
+        `Pushp-Baal-Mela-6_${event.id_prefix}_${event.name.replace(/[^a-zA-Z0-9]+/g, '-')}${langSuffix}`.slice(
           0,
-          70
+          75
         );
 
       const xlsxBuffer = await workbook.xlsx.writeBuffer();

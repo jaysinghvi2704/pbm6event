@@ -13,6 +13,13 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  getLocalizedCategoryName,
+  getLocalizedEventName,
+  getLocalizedEventRules,
+  getLocalizedQuestionLabel,
+} from '../i18n/eventContent';
 import type {
   EventAgeCategory,
   EventQuestion,
@@ -38,6 +45,7 @@ export function AdminEventsManager({
   onExportAllEventsExcel,
   exportingAllEvents = false,
 }: AdminEventsManagerProps) {
+  const { lang, t, localizeError } = useLanguage();
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -115,12 +123,12 @@ export function AdminEventsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Failed to toggle event status.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       onRefresh();
     } catch {
-      setError('Network error updating event toggle.');
+      setError(t.errNetworkRegister);
     } finally {
       setBusyId(null);
     }
@@ -152,13 +160,13 @@ export function AdminEventsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Failed to save event.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       setEditingEvent(null);
       onRefresh();
     } catch {
-      setError('Network error saving event.');
+      setError(t.errNetworkRegister);
     } finally {
       setEventSaving(false);
     }
@@ -178,13 +186,13 @@ export function AdminEventsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Failed to save event rules.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return false;
       }
       onRefresh();
       return true;
     } catch {
-      setError('Network error saving event rules.');
+      setError(t.errNetworkRegister);
       return false;
     } finally {
       setRulesSaving(false);
@@ -256,7 +264,7 @@ export function AdminEventsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Failed to save age category.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       setAgeCatForm({
@@ -267,7 +275,7 @@ export function AdminEventsManager({
       });
       onRefresh();
     } catch {
-      setError('Network error saving age category.');
+      setError(t.errNetworkRegister);
     } finally {
       setAgeCatSaving(false);
     }
@@ -282,12 +290,12 @@ export function AdminEventsManager({
       });
       if (!res.ok) {
         const data = await res.json();
-        setError(data.error || 'Failed to delete age category.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       onRefresh();
     } catch {
-      setError('Network error deleting age category.');
+      setError(t.errNetworkRegister);
     }
   }
 
@@ -328,7 +336,7 @@ export function AdminEventsManager({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Could not save question.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       setQuestionForm({
@@ -342,7 +350,7 @@ export function AdminEventsManager({
       });
       onRefresh();
     } catch {
-      setError('Network error saving question.');
+      setError(t.errNetworkRegister);
     } finally {
       setQuestionSaving(false);
     }
@@ -357,12 +365,12 @@ export function AdminEventsManager({
       });
       if (!res.ok) {
         const data = await res.json();
-        setError(data.error || 'Failed to delete question.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       onRefresh();
     } catch {
-      setError('Network error deleting question.');
+      setError(t.errNetworkRegister);
     }
   }
 
@@ -389,7 +397,7 @@ export function AdminEventsManager({
             onClick={() => setError(null)}
             className="text-xs font-semibold underline cursor-pointer"
           >
-            Dismiss
+            {t.adminDismiss}
           </button>
         </div>
       )}
@@ -398,10 +406,10 @@ export function AdminEventsManager({
         <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900">
-              Events, Age Categories, Rules & Questions
+              {t.adminEventsTitle}
             </h2>
             <p className="text-xs text-slate-500">
-              Toggle registrations per event, manage DOB cutoffs, edit rules & questions, and export separate Excel sheets.
+              {t.adminEventsSubtitle}
             </p>
           </div>
           {onExportAllEventsExcel && (
@@ -416,7 +424,7 @@ export function AdminEventsManager({
               ) : (
                 <FileSpreadsheet className="w-3.5 h-3.5" />
               )}
-              <span>Download All Events</span>
+              <span>{t.adminDownloadAllEvents}</span>
             </button>
           )}
         </div>
@@ -432,16 +440,24 @@ export function AdminEventsManager({
                       {ev.id_prefix}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{ev.registration_count} reg.</span>
+                    <span className="tabular-nums">{ev.registration_count}</span>
                   </div>
-                  <div className="font-semibold text-slate-900 mt-0.5">{ev.name}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">
-                    {formatReadableDate(ev.event_date)} · {formatTime12h(ev.start_time)}
+                  <div className="font-semibold text-slate-900 mt-0.5">
+                    {getLocalizedEventName(ev, lang)}
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5">
-                    {ev.age_categories.length} age{' '}
-                    {ev.age_categories.length === 1 ? 'category' : 'categories'} ·{' '}
-                    {ev.rules.length} {ev.rules.length === 1 ? 'rule' : 'rules'}
+                    {formatReadableDate(ev.event_date, lang)} ·{' '}
+                    {formatTime12h(ev.start_time, lang)}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5">
+                    {ev.age_categories.length}{' '}
+                    {ev.age_categories.length === 1
+                      ? t.adminAgeCategorySingular
+                      : t.adminAgeCategoryPlural}{' '}
+                    · {ev.rules.length}{' '}
+                    {ev.rules.length === 1
+                      ? t.quickViewRuleSingular
+                      : t.quickViewRulePlural}
                   </div>
                 </div>
 
@@ -456,7 +472,9 @@ export function AdminEventsManager({
                   }`}
                 >
                   <Power className="w-3.5 h-3.5" />
-                  <span>{ev.registration_open ? 'Enabled' : 'Disabled'}</span>
+                  <span>
+                    {ev.registration_open ? t.adminStatusEnabled : t.adminStatusDisabled}
+                  </span>
                 </button>
               </div>
 
@@ -467,7 +485,7 @@ export function AdminEventsManager({
                   className="inline-flex items-center gap-1 px-3 min-h-[38px] rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <Users className="w-3.5 h-3.5" />
-                  <span>Age Groups</span>
+                  <span>{t.adminAgeGroupsBtn}</span>
                 </button>
                 <button
                   type="button"
@@ -479,7 +497,7 @@ export function AdminEventsManager({
                   className="inline-flex items-center gap-1 px-3 min-h-[38px] rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <ListOrdered className="w-3.5 h-3.5" />
-                  <span>Rules</span>
+                  <span>{t.adminRulesBtn}</span>
                 </button>
                 <button
                   type="button"
@@ -498,7 +516,7 @@ export function AdminEventsManager({
                   className="inline-flex items-center gap-1 px-3 min-h-[38px] rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
-                  <span>Questions</span>
+                  <span>{t.adminQuestionsBtn}</span>
                 </button>
                 <button
                   type="button"
@@ -506,7 +524,7 @@ export function AdminEventsManager({
                   className="inline-flex items-center gap-1 px-3 min-h-[38px] rounded-lg border border-slate-200 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>Excel</span>
+                  <span>{t.adminExcelBtn}</span>
                 </button>
                 <button
                   type="button"
@@ -526,7 +544,7 @@ export function AdminEventsManager({
                   className="inline-flex items-center gap-1 px-3 min-h-[38px] rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  <span>Edit</span>
+                  <span>{t.adminEditBtn}</span>
                 </button>
               </div>
             </div>
@@ -537,12 +555,12 @@ export function AdminEventsManager({
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
               <tr>
-                <th className="px-4 py-3">Prefix</th>
-                <th className="px-4 py-3">Event</th>
-                <th className="px-4 py-3">Date & Time</th>
-                <th className="px-4 py-3 text-right">Reg. Count</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Manage</th>
+                <th className="px-4 py-3">{t.adminColPrefix}</th>
+                <th className="px-4 py-3">{t.adminColEvent}</th>
+                <th className="px-4 py-3">{t.adminColDateTime}</th>
+                <th className="px-4 py-3 text-right">{t.adminColRegCount}</th>
+                <th className="px-4 py-3">{t.adminColStatus}</th>
+                <th className="px-4 py-3 text-right">{t.adminColManage}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -552,20 +570,29 @@ export function AdminEventsManager({
                     {ev.id_prefix}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{ev.name}</div>
+                    <div className="font-semibold text-slate-900">
+                      {getLocalizedEventName(ev, lang)}
+                    </div>
                     <div className="text-xs text-slate-500">
-                      {ev.age_categories.length} age{' '}
-                      {ev.age_categories.length === 1 ? 'category' : 'categories'} ·{' '}
-                      {ev.questions.length}{' '}
-                      {ev.questions.length === 1 ? 'question' : 'questions'} ·{' '}
-                      {ev.rules.length} {ev.rules.length === 1 ? 'rule' : 'rules'}
+                      {ev.age_categories.length}{' '}
+                      {ev.age_categories.length === 1
+                        ? t.adminAgeCategorySingular
+                        : t.adminAgeCategoryPlural}{' '}
+                      · {ev.questions.length}{' '}
+                      {ev.questions.length === 1
+                        ? t.adminQuestionSingular
+                        : t.adminQuestionPlural}{' '}
+                      · {ev.rules.length}{' '}
+                      {ev.rules.length === 1
+                        ? t.quickViewRuleSingular
+                        : t.quickViewRulePlural}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
                     <div className="font-medium text-slate-900">
-                      {formatReadableDate(ev.event_date)}
+                      {formatReadableDate(ev.event_date, lang)}
                     </div>
-                    <div>{formatTime12h(ev.start_time)}</div>
+                    <div>{formatTime12h(ev.start_time, lang)}</div>
                   </td>
                   <td className="px-4 py-3 text-right font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
                     {ev.registration_count}
@@ -582,7 +609,9 @@ export function AdminEventsManager({
                       }`}
                     >
                       <Power className="w-3.5 h-3.5" />
-                      <span>{ev.registration_open ? 'Enabled' : 'Disabled'}</span>
+                      <span>
+                        {ev.registration_open ? t.adminStatusEnabled : t.adminStatusDisabled}
+                      </span>
                     </button>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -593,7 +622,7 @@ export function AdminEventsManager({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                       >
                         <Users className="w-3.5 h-3.5" />
-                        <span>Age Groups</span>
+                        <span>{t.adminAgeGroupsBtn}</span>
                       </button>
                       <button
                         type="button"
@@ -605,7 +634,7 @@ export function AdminEventsManager({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                       >
                         <ListOrdered className="w-3.5 h-3.5" />
-                        <span>Rules</span>
+                        <span>{t.adminRulesBtn}</span>
                       </button>
                       <button
                         type="button"
@@ -624,7 +653,7 @@ export function AdminEventsManager({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                       >
                         <HelpCircle className="w-3.5 h-3.5" />
-                        <span>Questions</span>
+                        <span>{t.adminQuestionsBtn}</span>
                       </button>
                       <button
                         type="button"
@@ -632,7 +661,7 @@ export function AdminEventsManager({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                       >
                         <FileSpreadsheet className="w-3.5 h-3.5" />
-                        <span>Excel</span>
+                        <span>{t.adminExcelBtn}</span>
                       </button>
                       <button
                         type="button"
@@ -649,7 +678,7 @@ export function AdminEventsManager({
                             registration_open: ev.registration_open,
                           })
                         }
-                        title="Edit Event Details"
+                        title={t.adminEditEventTooltip}
                         className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -673,12 +702,12 @@ export function AdminEventsManager({
           <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl my-0 sm:my-6 max-h-[92dvh] sm:max-h-[92vh] flex flex-col overflow-hidden">
             <div className="px-4 py-4 sm:px-6 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h3 className="font-display text-lg font-bold text-slate-900">
-                Edit Event Details
+                {t.adminEditEventTitle}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingEvent(null)}
-                aria-label="Close modal"
+                aria-label={t.lookupCloseAria}
                 className="min-w-[44px] min-h-[44px] -mr-1.5 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -689,7 +718,7 @@ export function AdminEventsManager({
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Event Name
+                    {t.adminFieldEventName}
                   </label>
                   <input
                     type="text"
@@ -704,7 +733,7 @@ export function AdminEventsManager({
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Subtitle / Description
+                    {t.adminFieldSubtitleDesc}
                   </label>
                   <textarea
                     rows={2}
@@ -720,7 +749,7 @@ export function AdminEventsManager({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Event Date
+                    {t.adminFieldEventDate}
                   </label>
                   <select
                     value={editingEvent.event_date}
@@ -731,14 +760,14 @@ export function AdminEventsManager({
                     }
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-base sm:text-sm min-h-[44px] sm:min-h-0 bg-white"
                   >
-                    <option value="2027-01-09">Day 1 – 9 January 2027</option>
-                    <option value="2027-01-10">Day 2 – 10 January 2027</option>
+                    <option value="2027-01-09">{t.adminDay1Option}</option>
+                    <option value="2027-01-10">{t.adminDay2Option}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    ID Prefix
+                    {t.adminFieldIdPrefix}
                   </label>
                   <input
                     type="text"
@@ -755,7 +784,7 @@ export function AdminEventsManager({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Reporting Time (HH:MM:SS)
+                    {t.adminFieldReportingTime}
                   </label>
                   <input
                     type="text"
@@ -772,7 +801,7 @@ export function AdminEventsManager({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Start Time (HH:MM:SS)
+                    {t.adminFieldStartTime}
                   </label>
                   <input
                     type="text"
@@ -789,7 +818,7 @@ export function AdminEventsManager({
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Venue
+                    {t.adminFieldVenue}
                   </label>
                   <input
                     type="text"
@@ -808,14 +837,14 @@ export function AdminEventsManager({
                   onClick={() => setEditingEvent(null)}
                   className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
-                  Cancel
+                  {t.cancelBtn}
                 </button>
                 <button
                   type="submit"
                   disabled={eventSaving}
                   className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
                 >
-                  {eventSaving ? 'Saving...' : 'Save Changes'}
+                  {eventSaving ? t.adminSaving : t.adminSaveChanges}
                 </button>
               </div>
             </form>
@@ -837,7 +866,8 @@ export function AdminEventsManager({
                   {activeRulesEvent.id_prefix}
                 </span>
                 <h3 className="font-display text-base sm:text-lg font-bold text-slate-900 truncate">
-                  Event Rules & Guidelines · {activeRulesEvent.name}
+                  {t.adminRulesModalTitlePrefix} ·{' '}
+                  {getLocalizedEventName(activeRulesEvent, lang)}
                 </h3>
               </div>
               <button
@@ -847,7 +877,7 @@ export function AdminEventsManager({
                   setRuleDraft('');
                   setRuleEditIndex(null);
                 }}
-                aria-label="Close modal"
+                aria-label={t.lookupCloseAria}
                 className="min-w-[44px] min-h-[44px] -mr-1.5 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -866,7 +896,7 @@ export function AdminEventsManager({
                     onClick={() => setError(null)}
                     className="font-semibold underline cursor-pointer shrink-0"
                   >
-                    Dismiss
+                    {t.adminDismiss}
                   </button>
                 </div>
               )}
@@ -874,76 +904,80 @@ export function AdminEventsManager({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold text-slate-700">
-                    Configured Rules ({activeRulesEvent.rules.length})
+                    {t.adminConfiguredRules} ({activeRulesEvent.rules.length})
                   </h4>
                   <span className="text-[11px] text-slate-500">
-                    Displayed in this exact order before registration
+                    {t.adminRulesOrderNote}
                   </span>
                 </div>
 
                 {activeRulesEvent.rules.length === 0 ? (
                   <p className="text-sm text-slate-500 italic p-4 rounded-2xl border border-slate-200 bg-slate-50">
-                    No rules configured yet for {activeRulesEvent.name}. Public visitors currently see: &ldquo;Event rules will be announced soon.&rdquo;
+                    {t.adminNoRulesConfigured}{' '}
+                    {getLocalizedEventName(activeRulesEvent, lang)}.{' '}
+                    {t.adminPublicVisitorsSee} &ldquo;{t.quickViewRulesSoon}&rdquo;
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-200 border border-slate-200 rounded-2xl">
-                    {activeRulesEvent.rules.map((ruleText, idx) => (
-                      <div
-                        key={`${activeRulesEvent.id}-admin-rule-${idx}`}
-                        className="p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-                      >
-                        <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-100 text-xs font-bold text-slate-800 shrink-0 mt-0.5 tabular-nums">
-                            {idx + 1}
-                          </span>
-                          <div className="text-sm text-slate-800 whitespace-pre-line break-words leading-relaxed">
-                            {ruleText}
+                    {getLocalizedEventRules(activeRulesEvent.rules, lang).map(
+                      (displayRuleText, idx) => (
+                        <div
+                          key={`${activeRulesEvent.id}-admin-rule-${idx}`}
+                          className="p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                        >
+                          <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-100 text-xs font-bold text-slate-800 shrink-0 mt-0.5 tabular-nums">
+                              {idx + 1}
+                            </span>
+                            <div className="text-sm text-slate-800 whitespace-pre-line break-words leading-relaxed">
+                              {displayRuleText}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={rulesSaving || idx === 0}
+                              onClick={() => handleMoveRule(idx, -1)}
+                              title={t.adminMoveRuleUpTooltip}
+                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={rulesSaving || idx === activeRulesEvent.rules.length - 1}
+                              onClick={() => handleMoveRule(idx, 1)}
+                              title={t.adminMoveRuleDownTooltip}
+                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={rulesSaving}
+                              onClick={() => {
+                                setRuleEditIndex(idx);
+                                setRuleDraft(activeRulesEvent.rules[idx] || '');
+                              }}
+                              title={t.adminEditRuleTooltip}
+                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={rulesSaving}
+                              onClick={() => handleDeleteRule(idx)}
+                              title={t.adminDeleteRuleTooltip}
+                              className="p-1.5 rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
-
-                        <div className="flex items-center justify-end gap-1 shrink-0">
-                          <button
-                            type="button"
-                            disabled={rulesSaving || idx === 0}
-                            onClick={() => handleMoveRule(idx, -1)}
-                            title="Move rule up"
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                          >
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={rulesSaving || idx === activeRulesEvent.rules.length - 1}
-                            onClick={() => handleMoveRule(idx, 1)}
-                            title="Move rule down"
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                          >
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={rulesSaving}
-                            onClick={() => {
-                              setRuleEditIndex(idx);
-                              setRuleDraft(ruleText);
-                            }}
-                            title="Edit rule"
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={rulesSaving}
-                            onClick={() => handleDeleteRule(idx)}
-                            title="Delete rule"
-                            className="p-1.5 rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      )
+                    )}
                   </div>
                 )}
               </div>
@@ -954,15 +988,15 @@ export function AdminEventsManager({
               >
                 <h4 className="text-xs font-bold text-slate-900">
                   {ruleEditIndex !== null
-                    ? `Edit Rule #${ruleEditIndex + 1}`
-                    : 'Add New Rule'}
+                    ? `${t.adminEditRuleNumberPrefix}${ruleEditIndex + 1}`
+                    : t.adminAddNewRule}
                 </h4>
                 <textarea
                   rows={3}
                   required
                   value={ruleDraft}
                   onChange={(e) => setRuleDraft(e.target.value)}
-                  placeholder="Enter rule or guideline text (line breaks and paragraphs are preserved)..."
+                  placeholder={t.adminRulePlaceholder}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
                 <div className="flex items-center justify-end gap-2">
@@ -975,7 +1009,7 @@ export function AdminEventsManager({
                       }}
                       className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
                     >
-                      Cancel Edit
+                      {t.adminCancelEdit}
                     </button>
                   )}
                   <button
@@ -986,10 +1020,10 @@ export function AdminEventsManager({
                     <Plus className="w-3.5 h-3.5" />
                     <span>
                       {rulesSaving
-                        ? 'Saving...'
+                        ? t.adminSaving
                         : ruleEditIndex !== null
-                          ? 'Update Rule'
-                          : 'Add Rule'}
+                          ? t.adminUpdateRule
+                          : t.adminAddRule}
                     </span>
                   </button>
                 </div>
@@ -1009,12 +1043,13 @@ export function AdminEventsManager({
           <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-xl w-full border border-slate-200 shadow-2xl my-0 sm:my-6 max-h-[92dvh] sm:max-h-[92vh] flex flex-col overflow-hidden">
             <div className="px-4 py-4 sm:px-6 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
               <h3 className="font-display text-base sm:text-lg font-bold text-slate-900 truncate">
-                Age Categories · {activeAgeEvent.name}
+                {t.adminAgeCatModalTitlePrefix} ·{' '}
+                {getLocalizedEventName(activeAgeEvent, lang)}
               </h3>
               <button
                 type="button"
                 onClick={() => setAgeCatEvent(null)}
-                aria-label="Close modal"
+                aria-label={t.lookupCloseAria}
                 className="min-w-[44px] min-h-[44px] -mr-1.5 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -1030,14 +1065,15 @@ export function AdminEventsManager({
                   >
                     <div>
                       <p className="text-sm font-semibold text-slate-900">
-                        {cat.category_name}{' '}
+                        {getLocalizedCategoryName(cat.category_name, lang)}{' '}
                         <span className="font-mono text-xs text-slate-500">
                           ({cat.category_code})
                         </span>
                       </p>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        DOB: {formatReadableDate(cat.dob_start)} –{' '}
-                        {formatReadableDate(cat.dob_end)}
+                        {t.quickViewDobPrefix}{' '}
+                        {formatReadableDate(cat.dob_start, lang)} –{' '}
+                        {formatReadableDate(cat.dob_end, lang)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -1073,12 +1109,12 @@ export function AdminEventsManager({
                 className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
               >
                 <h4 className="text-xs font-bold text-slate-900">
-                  {ageCatForm.id ? 'Edit Age Category' : 'Add Age Category'}
+                  {ageCatForm.id ? t.adminEditAgeCategory : t.adminAddAgeCategory}
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Code (e.g. JUNIOR)
+                      {t.adminCodeLabel}
                     </label>
                     <input
                       type="text"
@@ -1095,7 +1131,7 @@ export function AdminEventsManager({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Label (e.g. 8–10 Years)
+                      {t.adminLabelLabel}
                     </label>
                     <input
                       type="text"
@@ -1112,7 +1148,7 @@ export function AdminEventsManager({
                   </div>
                   <div className="min-w-0">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      DOB Start
+                      {t.adminDobStartLabel}
                     </label>
                     <input
                       type="date"
@@ -1126,7 +1162,7 @@ export function AdminEventsManager({
                   </div>
                   <div className="min-w-0">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      DOB End
+                      {t.adminDobEndLabel}
                     </label>
                     <input
                       type="date"
@@ -1153,7 +1189,7 @@ export function AdminEventsManager({
                       }
                       className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold cursor-pointer"
                     >
-                      Cancel
+                      {t.cancelBtn}
                     </button>
                   )}
                   <button
@@ -1162,7 +1198,7 @@ export function AdminEventsManager({
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>{ageCatSaving ? 'Saving...' : 'Save Age Category'}</span>
+                    <span>{ageCatSaving ? t.adminSaving : t.adminSaveAgeCategory}</span>
                   </button>
                 </div>
               </form>
@@ -1185,13 +1221,14 @@ export function AdminEventsManager({
                   {activeQuestionsEvent.id_prefix}
                 </span>
                 <h3 className="font-display text-base sm:text-lg font-bold text-slate-900 truncate">
-                  Questions for {activeQuestionsEvent.name}
+                  {t.adminQuestionsModalTitlePrefix}{' '}
+                  {getLocalizedEventName(activeQuestionsEvent, lang)}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setQuestionsEvent(null)}
-                aria-label="Close modal"
+                aria-label={t.lookupCloseAria}
                 className="min-w-[44px] min-h-[44px] -mr-1.5 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -1201,11 +1238,11 @@ export function AdminEventsManager({
             <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-6">
               <div className="space-y-2.5">
                 <h4 className="text-xs font-bold text-slate-700">
-                  Configured Questions ({activeQuestionsEvent.questions.length})
+                  {t.adminConfiguredQuestions} ({activeQuestionsEvent.questions.length})
                 </h4>
                 {activeQuestionsEvent.questions.length === 0 ? (
                   <p className="text-sm text-slate-500 italic">
-                    No custom questions added for this event yet.
+                    {t.adminNoQuestionsYet}
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-200 border border-slate-200 rounded-2xl">
@@ -1216,13 +1253,13 @@ export function AdminEventsManager({
                       >
                         <div>
                           <p className="text-sm font-semibold text-slate-900">
-                            {q.label}
+                            {getLocalizedQuestionLabel(q.label, lang)}
                             {q.required && <span className="text-rose-600 ml-1">*</span>}
                           </p>
                           <p className="text-xs text-slate-500 mt-0.5">
-                            Key: <span className="font-mono">{q.question_key}</span> · Type:{' '}
-                            {q.field_type}
-                            {!q.is_active ? ' · Hidden' : ''}
+                            {t.adminKeyLabel} <span className="font-mono">{q.question_key}</span> ·{' '}
+                            {t.adminTypeLabel} {q.field_type}
+                            {!q.is_active ? ` · ${t.adminHiddenLabel}` : ''}
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -1265,12 +1302,12 @@ export function AdminEventsManager({
                 className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
               >
                 <h4 className="text-xs font-bold text-slate-900">
-                  {questionForm.id ? 'Edit Question' : 'Add New Question'}
+                  {questionForm.id ? t.adminEditQuestion : t.adminAddNewQuestion}
                 </h4>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Question Label
+                    {t.adminQuestionLabelField}
                   </label>
                   <input
                     type="text"
@@ -1279,7 +1316,7 @@ export function AdminEventsManager({
                     onChange={(e) =>
                       setQuestionForm((p) => ({ ...p, label: e.target.value }))
                     }
-                    placeholder="Enter question text for parents"
+                    placeholder={t.adminQuestionLabelPlaceholder}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-sm min-h-[44px] sm:min-h-0"
                   />
                 </div>
@@ -1287,7 +1324,7 @@ export function AdminEventsManager({
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Field Type
+                      {t.adminFieldTypeLabel}
                     </label>
                     <select
                       value={questionForm.field_type}
@@ -1299,17 +1336,17 @@ export function AdminEventsManager({
                       }
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-sm min-h-[44px] sm:min-h-0"
                     >
-                      <option value="text">Short Text</option>
-                      <option value="textarea">Long Text</option>
-                      <option value="select">Dropdown Select</option>
-                      <option value="number">Number</option>
-                      <option value="checkbox">Checkbox Confirmation</option>
+                      <option value="text">{t.adminFieldTypeText}</option>
+                      <option value="textarea">{t.adminFieldTypeTextarea}</option>
+                      <option value="select">{t.adminFieldTypeSelect}</option>
+                      <option value="number">{t.adminFieldTypeNumber}</option>
+                      <option value="checkbox">{t.adminFieldTypeCheckbox}</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Sort Order
+                      {t.adminSortOrderLabel}
                     </label>
                     <input
                       type="number"
@@ -1328,7 +1365,7 @@ export function AdminEventsManager({
                 {questionForm.field_type === 'select' && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Dropdown Options (comma-separated)
+                      {t.adminOptionsLabel}
                     </label>
                     <input
                       type="text"
@@ -1340,7 +1377,7 @@ export function AdminEventsManager({
                           optionsText: e.target.value,
                         }))
                       }
-                      placeholder="Option A, Option B, Option C"
+                      placeholder={t.adminOptionsPlaceholder}
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-sm min-h-[44px] sm:min-h-0"
                     />
                   </div>
@@ -1356,7 +1393,7 @@ export function AdminEventsManager({
                       }
                       className="rounded border-slate-300"
                     />
-                    <span>Required</span>
+                    <span>{t.adminRequiredCheckbox}</span>
                   </label>
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                     <input
@@ -1367,7 +1404,7 @@ export function AdminEventsManager({
                       }
                       className="rounded border-slate-300"
                     />
-                    <span>Active</span>
+                    <span>{t.adminActiveCheckbox}</span>
                   </label>
                 </div>
 
@@ -1388,7 +1425,7 @@ export function AdminEventsManager({
                       }
                       className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 cursor-pointer"
                     >
-                      Cancel Edit
+                      {t.adminCancelEdit}
                     </button>
                   )}
                   <button
@@ -1397,10 +1434,10 @@ export function AdminEventsManager({
                     className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
                   >
                     {questionSaving
-                      ? 'Saving...'
+                      ? t.adminSaving
                       : questionForm.id
-                        ? 'Update Question'
-                        : 'Add Question'}
+                        ? t.adminUpdateQuestion
+                        : t.adminAddQuestion}
                   </button>
                 </div>
               </form>

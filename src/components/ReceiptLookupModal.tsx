@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Download, FileSearch, Loader2, X } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import { getLocalizedEventName } from '../i18n/eventContent';
 import type { RegistrationConfirmation } from '../types/portal';
 import { formatReadableDate } from '../utils/eligibility';
 import { downloadRegistrationReceiptPdf } from '../utils/pdfReceipt';
@@ -10,13 +12,30 @@ interface ReceiptLookupModalProps {
 }
 
 export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
+  const { lang, t, localizeError } = useLanguage();
   const [code, setCode] = useState('');
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pdfDownloading, setPdfDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RegistrationConfirmation | null>(null);
 
   if (!open) return null;
+
+  function getStatusLabel(status: string): string {
+    switch (status) {
+      case 'confirmed':
+        return t.statusConfirmed;
+      case 'checked_in':
+        return t.statusCheckedIn;
+      case 'cancelled':
+        return t.statusCancelled;
+      case 'pending_review':
+        return t.statusPendingReview;
+      default:
+        return t.statusRegistered;
+    }
+  }
 
   async function handleLookup(e: FormEvent) {
     e.preventDefault();
@@ -32,21 +51,41 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
       const res = await fetch(`/api/registrations/lookup?${params.toString()}`);
       const contentType = res.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
-        setError(`Lookup service returned an unexpected response (HTTP ${res.status}).`);
+        setError(`${t.lookupUnexpectedError} (HTTP ${res.status})`);
         return;
       }
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || 'Registration not found.');
+        setError(localizeError(data.error) || t.lookupNotFoundError);
         return;
       }
 
       setResult(data as RegistrationConfirmation);
     } catch {
-      setError('Unable to look up registration right now. Please try again.');
+      setError(t.lookupNetworkError);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleDownload() {
+    if (!result) return;
+    try {
+      setError(null);
+      setPdfDownloading(true);
+      await downloadRegistrationReceiptPdf({
+        registration: result.registration,
+        participant: result.participant,
+        event: result.event,
+        ageCategory: result.ageCategory,
+        lang,
+      });
+    } catch (pdfErr) {
+      const msg = pdfErr instanceof Error ? pdfErr.message : '';
+      setError(`${t.errPdfFailedPrefix} ${msg}`.trim());
+    } finally {
+      setPdfDownloading(false);
     }
   }
 
@@ -65,13 +104,13 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
               id="receipt-lookup-title"
               className="font-display text-lg sm:text-xl font-bold text-slate-900 truncate"
             >
-              Find & Download Receipt
+              {t.lookupTitle}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label={t.lookupCloseAria}
             className="min-w-[44px] min-h-[44px] -mr-1.5 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
@@ -80,7 +119,7 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
 
         <div className="p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain">
           <p className="text-sm text-slate-600 leading-relaxed">
-            Enter your event-specific Registration ID and the parent mobile number used during registration to download your PDF receipt.
+            {t.lookupDescription}
           </p>
 
           <form onSubmit={handleLookup} className="space-y-4">
@@ -89,7 +128,7 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
                 htmlFor="lookup-code"
                 className="block text-sm font-medium text-slate-700 mb-1.5"
               >
-                Registration ID
+                {t.lookupRegIdLabel}
               </label>
               <input
                 id="lookup-code"
@@ -97,7 +136,7 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="Enter your Registration ID"
+                placeholder={t.lookupRegIdPlaceholder}
                 className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 font-mono text-base sm:text-sm uppercase focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
               />
             </div>
@@ -107,7 +146,7 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
                 htmlFor="lookup-phone"
                 className="block text-sm font-medium text-slate-700 mb-1.5"
               >
-                Parent Mobile Number
+                {t.lookupPhoneLabel}
               </label>
               <input
                 id="lookup-phone"
@@ -116,7 +155,7 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="10-digit mobile number"
+                placeholder={t.lookupPhonePlaceholder}
                 className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
               />
             </div>
@@ -138,10 +177,10 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Searching...</span>
+                  <span>{t.lookupSearching}</span>
                 </>
               ) : (
-                <span>Retrieve Registration</span>
+                <span>{t.lookupSubmit}</span>
               )}
             </button>
           </form>
@@ -157,28 +196,27 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
                     {result.participant.participant_name}
                   </p>
                   <p className="text-xs text-slate-600 mt-1">
-                    {result.event?.name} · {formatReadableDate(result.event?.event_date || '')}
+                    {result.event ? getLocalizedEventName(result.event, lang) : ''} ·{' '}
+                    {formatReadableDate(result.event?.event_date || '', lang)}
                   </p>
                 </div>
-                <span className="text-xs font-semibold text-emerald-700 capitalize shrink-0">
-                  {result.registration.status.replace('_', ' ')}
+                <span className="text-xs font-semibold text-emerald-700 shrink-0">
+                  {getStatusLabel(result.registration.status)}
                 </span>
               </div>
 
               <button
                 type="button"
-                onClick={() =>
-                  downloadRegistrationReceiptPdf({
-                    registration: result.registration,
-                    participant: result.participant,
-                    event: result.event,
-                    ageCategory: result.ageCategory,
-                  })
-                }
-                className="w-full inline-flex items-center justify-center gap-2 px-4 min-h-[44px] py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors cursor-pointer"
+                disabled={pdfDownloading}
+                onClick={handleDownload}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 min-h-[44px] py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer"
               >
-                <Download className="w-4 h-4" />
-                <span>Download PDF Receipt</span>
+                {pdfDownloading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>{pdfDownloading ? t.preparingPdf : t.downloadPdfReceipt}</span>
               </button>
             </div>
           )}

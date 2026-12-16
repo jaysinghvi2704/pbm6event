@@ -6,6 +6,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  getLocalizedCategoryName,
+  getLocalizedEventName,
+  getLocalizedQuestionLabel,
+} from '../i18n/eventContent';
 import type {
   PortalEvent,
   RegistrationRecord,
@@ -13,6 +19,7 @@ import type {
 } from '../types/portal';
 import { calculateAgeOnEventDate, formatReadableDate } from '../utils/eligibility';
 import { downloadRegistrationReceiptPdf } from '../utils/pdfReceipt';
+import { DobSelector } from './DobSelector';
 
 interface AdminRegistrationModalProps {
   registration: RegistrationRecord | null;
@@ -29,6 +36,7 @@ export function AdminRegistrationModal({
   onClose,
   onUpdated,
 }: AdminRegistrationModalProps) {
+  const { lang, t, localizeError } = useLanguage();
   const part = registration?.participant;
   const [participantName, setParticipantName] = useState(
     part?.participant_name || ''
@@ -50,18 +58,23 @@ export function AdminRegistrationModal({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [loadingAttachment, setLoadingAttachment] = useState(false);
   const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!registration) return null;
 
-  const ageCalc = dob ? calculateAgeOnEventDate(dob) : null;
+  const ageCalc = dob ? calculateAgeOnEventDate(dob, undefined, lang) : null;
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     if (!registration) return;
     setError(null);
+    if (!dob) {
+      setError(t.dobValidPrompt);
+      return;
+    }
     setSaving(true);
 
     try {
@@ -84,13 +97,13 @@ export function AdminRegistrationModal({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Failed to save changes.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       onUpdated();
       onClose();
     } catch {
-      setError('Network error while saving registration.');
+      setError(t.errNetworkRegister);
     } finally {
       setSaving(false);
     }
@@ -108,13 +121,13 @@ export function AdminRegistrationModal({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Failed to delete registration.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       onUpdated();
       onClose();
     } catch {
-      setError('Network error while deleting registration.');
+      setError(t.errNetworkRegister);
     } finally {
       setDeleting(false);
     }
@@ -133,14 +146,37 @@ export function AdminRegistrationModal({
       );
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Could not load attachment link.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
       setAttachmentUrl(data.url);
     } catch {
-      setError('Failed to retrieve attachment URL.');
+      setError(t.errUnexpectedResponse);
     } finally {
       setLoadingAttachment(false);
+    }
+  }
+
+  async function handleDownloadPdf() {
+    if (!registration || !event || !part) return;
+    setError(null);
+    setDownloadingPdf(true);
+    try {
+      await downloadRegistrationReceiptPdf({
+        registration,
+        participant: part,
+        event,
+        ageCategory: matchingAgeCat,
+        lang,
+      });
+    } catch (err) {
+      setError(
+        `${t.errPdfFailedPrefix} ${
+          err instanceof Error ? err.message : t.errUnexpectedResponse
+        }`
+      );
+    } finally {
+      setDownloadingPdf(false);
     }
   }
 
@@ -164,7 +200,7 @@ export function AdminRegistrationModal({
               id="admin-reg-edit-title"
               className="font-display text-lg sm:text-xl font-bold text-slate-900 truncate"
             >
-              Manage Registration
+              {t.adminManageRegTitle}
             </h2>
           </div>
 
@@ -172,24 +208,22 @@ export function AdminRegistrationModal({
             {event && part && (
               <button
                 type="button"
-                onClick={() =>
-                  downloadRegistrationReceiptPdf({
-                    registration,
-                    participant: part,
-                    event,
-                    ageCategory: matchingAgeCat,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                disabled={downloadingPdf}
+                onClick={handleDownloadPdf}
+                className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-60"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>PDF</span>
+                {downloadingPdf ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>{t.adminPdfBtn}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close modal"
+              aria-label={t.lookupCloseAria}
               className="min-w-[44px] min-h-[44px] -mr-1.5 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -200,24 +234,28 @@ export function AdminRegistrationModal({
         <form onSubmit={handleSave} className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-5">
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 grid sm:grid-cols-2 gap-2">
             <span>
-              Event: <strong className="text-slate-900">{event?.name || registration.event_id}</strong>
-            </span>
-            <span>
-              Event Date:{' '}
+              {t.adminEventPrefixLabel}{' '}
               <strong className="text-slate-900">
-                {event?.event_date ? formatReadableDate(event.event_date) : '—'}
+                {event ? getLocalizedEventName(event, lang) : registration.event_id}
               </strong>
             </span>
             <span>
-              Registered:{' '}
+              {t.adminColEventDate}:{' '}
+              <strong className="text-slate-900">
+                {event?.event_date ? formatReadableDate(event.event_date, lang) : '—'}
+              </strong>
+            </span>
+            <span>
+              {t.adminRegisteredLabel}{' '}
               <strong className="text-slate-900 tabular-nums">
-                {new Date(registration.created_at).toLocaleString('en-IN', {
-                  timeZone: 'Asia/Kolkata',
-                })}
+                {new Date(registration.created_at).toLocaleString(
+                  lang === 'hi' ? 'hi-IN' : 'en-IN',
+                  { timeZone: 'Asia/Kolkata' }
+                )}
               </strong>
             </span>
             <span>
-              Age on 9 Jan 2027:{' '}
+              {t.calculatedAgeLabel}{' '}
               <strong className="text-slate-900">
                 {ageCalc ? ageCalc.formatted : '—'}
               </strong>
@@ -225,9 +263,9 @@ export function AdminRegistrationModal({
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Participant Full Name
+                {t.regChildFullNameLabel}
               </label>
               <input
                 type="text"
@@ -238,38 +276,37 @@ export function AdminRegistrationModal({
               />
             </div>
 
-            <div className="min-w-0">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Date of Birth
-              </label>
-              <input
-                type="date"
+            <div className="min-w-0 sm:col-span-2">
+              <DobSelector
+                idPrefix="admin-reg-dob"
+                label={t.regDobLabel}
                 required
                 value={dob}
-                onChange={(e) => setDob(e.target.value)}
-                className="w-full min-w-0 appearance-none px-3.5 min-h-[44px] sm:min-h-0 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+                onChange={setDob}
+                showClearButton
+                accent="slate"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Status
+                {t.adminStatusLabel}
               </label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as RegistrationStatus)}
                 className="w-full px-3.5 min-h-[44px] sm:min-h-0 py-2 rounded-xl border border-slate-300 text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
               >
-                <option value="registered">Registered</option>
-                <option value="pending_review">Pending Review</option>
-                <option value="checked_in">Checked In</option>
-                <option value="cancelled">Cancelled</option>
+                <option value="registered">{t.statusRegistered}</option>
+                <option value="pending_review">{t.statusPendingReview}</option>
+                <option value="checked_in">{t.statusCheckedIn}</option>
+                <option value="cancelled">{t.statusCancelled}</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Age Category
+                {t.adminColAgeCategory}
               </label>
               {event && event.age_categories.length > 0 ? (
                 <select
@@ -279,7 +316,7 @@ export function AdminRegistrationModal({
                 >
                   {event.age_categories.map((c) => (
                     <option key={c.id} value={c.category_code}>
-                      {c.category_name} ({c.category_code})
+                      {getLocalizedCategoryName(c.category_name, lang)} ({c.category_code})
                     </option>
                   ))}
                 </select>
@@ -295,7 +332,7 @@ export function AdminRegistrationModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Parent / Guardian Name
+                {t.regParentNameLabel}
               </label>
               <input
                 type="text"
@@ -308,7 +345,7 @@ export function AdminRegistrationModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Parent Mobile
+                {t.adminParentMobileLabel}
               </label>
               <input
                 type="tel"
@@ -322,7 +359,7 @@ export function AdminRegistrationModal({
 
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Address / Locality
+                {t.regAddressLabel}
               </label>
               <input
                 type="text"
@@ -336,12 +373,12 @@ export function AdminRegistrationModal({
           {event?.questions && event.questions.length > 0 && (
             <div className="space-y-3 pt-2 border-t border-slate-200">
               <h3 className="text-xs font-bold text-slate-900">
-                Event-Specific Responses
+                {t.adminEventResponsesHeading}
               </h3>
               {event.questions.map((q) => (
                 <div key={q.id}>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {q.label}
+                    {getLocalizedQuestionLabel(q.label, lang)}
                   </label>
                   {q.field_type === 'checkbox' ? (
                     <input
@@ -376,7 +413,7 @@ export function AdminRegistrationModal({
           {registration.pdf_path && (
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
               <span className="text-xs text-slate-700 font-medium">
-                Uploaded File / Document
+                {t.adminUploadedDocLabel}
               </span>
               {attachmentUrl ? (
                 <a
@@ -385,7 +422,7 @@ export function AdminRegistrationModal({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline"
                 >
-                  <span>Open Signed File (2 min)</span>
+                  <span>{t.adminOpenSignedFile}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               ) : (
@@ -395,7 +432,7 @@ export function AdminRegistrationModal({
                   disabled={loadingAttachment}
                   className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
                 >
-                  {loadingAttachment ? 'Generating Link...' : 'View Attachment'}
+                  {loadingAttachment ? t.adminGeneratingLink : t.adminViewAttachment}
                 </button>
               )}
             </div>
@@ -416,7 +453,7 @@ export function AdminRegistrationModal({
                   className="inline-flex items-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
-                  <span>Delete Registration</span>
+                  <span>{t.adminDeleteRegistration}</span>
                 </button>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
@@ -424,17 +461,16 @@ export function AdminRegistrationModal({
                     type="button"
                     disabled={deleting}
                     onClick={handleDelete}
-                    title="Deletes this registration and removes the participant record only if no other registrations reference them"
                     className="px-3 min-h-[40px] py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 cursor-pointer"
                   >
-                    {deleting ? 'Deleting...' : 'Confirm Delete'}
+                    {deleting ? t.adminDeletingBtn : t.adminConfirmDeleteBtn}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
                     className="px-3 min-h-[40px] py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
                   >
-                    Cancel
+                    {t.cancelBtn}
                   </button>
                 </div>
               )}
@@ -446,7 +482,7 @@ export function AdminRegistrationModal({
                 onClick={onClose}
                 className="px-4 min-h-[44px] sm:min-h-0 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
-                Close
+                {t.closeBtn}
               </button>
               <button
                 type="submit"
@@ -454,7 +490,7 @@ export function AdminRegistrationModal({
                 className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] sm:min-h-0 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Save Changes</span>
+                <span>{saving ? t.adminSaving : t.adminSaveChanges}</span>
               </button>
             </div>
           </div>

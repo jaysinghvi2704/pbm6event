@@ -6,6 +6,19 @@ import type {
   RegistrationRecord,
 } from '../types/portal';
 import {
+  EN_TRANSLATIONS,
+  HI_TRANSLATIONS,
+  type AppLanguage,
+} from '../i18n/translations';
+import {
+  getLocalizedCategoryName,
+  getLocalizedEventName,
+  getLocalizedEventRules,
+  getLocalizedEventVenue,
+  getLocalizedQuestionLabel,
+  getLocalizedQuestionOption,
+} from '../i18n/eventContent';
+import {
   calculateAgeOnEventDate,
   EVENT_DATES_DISPLAY,
   EVENT_VENUE_DISPLAY,
@@ -13,200 +26,430 @@ import {
   formatTime12h,
 } from './eligibility';
 
-export function downloadRegistrationReceiptPdf(params: {
+const A4_WIDTH_MM = 210;
+const A4_HEIGHT_MM = 297;
+const PX_PER_MM = 8; // ~203 DPI crisp A4 canvas
+const CANVAS_WIDTH_PX = Math.round(A4_WIDTH_MM * PX_PER_MM);
+const CANVAS_HEIGHT_PX = Math.round(A4_HEIGHT_MM * PX_PER_MM);
+const MARGIN_MM = 18;
+const CONTENT_WIDTH_MM = A4_WIDTH_MM - MARGIN_MM * 2;
+const FONT_FAMILY = '"Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif';
+const MONO_FAMILY = '"JetBrains Mono", "Noto Sans Devanagari", monospace';
+
+function mmToPx(mm: number): number {
+  return mm * PX_PER_MM;
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  xMm: number,
+  yMm: number,
+  wMm: number,
+  hMm: number,
+  rMm: number,
+  fillStyle: string,
+  strokeStyle?: string
+) {
+  const x = mmToPx(xMm);
+  const y = mmToPx(yMm);
+  const w = mmToPx(wMm);
+  const h = mmToPx(hMm);
+  const r = mmToPx(rMm);
+
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+
+  ctx.fillStyle = fillStyle;
+  ctx.fill();
+  if (strokeStyle) {
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = mmToPx(0.35);
+    ctx.stroke();
+  }
+}
+
+function setCanvasFont(
+  ctx: CanvasRenderingContext2D,
+  options: { weight?: 'normal' | 'bold' | '600' | '700'; sizePt: number; mono?: boolean }
+) {
+  const weight = options.weight || 'normal';
+  // Convert typographic points (pt) to mm: 1pt = 0.352778mm
+  const sizePx = mmToPx(options.sizePt * 0.352778);
+  const family = options.mono ? MONO_FAMILY : FONT_FAMILY;
+  ctx.font = `${weight} ${sizePx.toFixed(2)}px ${family}`;
+}
+
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidthMm: number
+): string[] {
+  const maxWidthPx = mmToPx(maxWidthMm);
+  const paragraphs = String(text || '—').split(/\r?\n/);
+  const result: string[] = [];
+
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) {
+      result.push('');
+      continue;
+    }
+
+    const words = trimmed.split(/\s+/);
+    let currentLine = '';
+
+    for (const word of words) {
+      const candidate = currentLine ? `${currentLine} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidthPx) {
+        currentLine = candidate;
+      } else {
+        if (currentLine) {
+          result.push(currentLine);
+          currentLine = '';
+        }
+        // Handle single very long word/URL that doesn't fit on one line
+        if (ctx.measureText(word).width > maxWidthPx) {
+          let chunk = '';
+          for (const char of word) {
+            if (ctx.measureText(chunk + char).width > maxWidthPx && chunk) {
+              result.push(chunk);
+              chunk = char;
+            } else {
+              chunk += char;
+            }
+          }
+          currentLine = chunk;
+        } else {
+          currentLine = word;
+        }
+      }
+    }
+
+    if (currentLine) {
+      result.push(currentLine);
+    }
+  }
+
+  return result.length > 0 ? result : ['—'];
+}
+
+function getLocalizedStatus(
+  status: string | undefined,
+  lang: AppLanguage
+): string {
+  const t = lang === 'hi' ? HI_TRANSLATIONS : EN_TRANSLATIONS;
+  const normalized = String(status || 'confirmed').toLowerCase();
+  switch (normalized) {
+    case 'registered':
+      return t.statusRegistered;
+    case 'confirmed':
+      return t.statusConfirmed;
+    case 'checked_in':
+      return t.statusCheckedIn;
+    case 'cancelled':
+      return t.statusCancelled;
+    case 'pending_review':
+      return t.statusPendingReview;
+    default:
+      return String(status || t.statusConfirmed);
+  }
+}
+
+export async function downloadRegistrationReceiptPdf(params: {
   registration: RegistrationRecord;
   participant: ParticipantRecord;
   event: PortalEvent;
   ageCategory?: EventAgeCategory | null;
-}) {
-  const { registration, participant, event, ageCategory } = params;
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const margin = 18;
-  const contentWidth = pageWidth - margin * 2;
+  lang?: AppLanguage;
+}): Promise<void> {
+  const { registration, participant, event, ageCategory, lang = 'en' } = params;
+  const t = lang === 'hi' ? HI_TRANSLATIONS : EN_TRANSLATIONS;
 
-  // Festive top ribbon bar
-  const segmentWidth = pageWidth / 4;
-  doc.setFillColor(245, 158, 11);
-  doc.rect(0, 0, segmentWidth, 4, 'F');
-  doc.setFillColor(225, 29, 72);
-  doc.rect(segmentWidth, 0, segmentWidth, 4, 'F');
-  doc.setFillColor(13, 148, 136);
-  doc.rect(segmentWidth * 2, 0, segmentWidth, 4, 'F');
-  doc.setFillColor(37, 99, 235);
-  doc.rect(segmentWidth * 3, 0, segmentWidth, 4, 'F');
+  if (typeof document === 'undefined') {
+    throw new Error('PDF generation requires a browser environment.');
+  }
 
+  // Ensure Google Fonts (especially Noto Sans Devanagari) are ready before drawing
+  if (document.fonts) {
+    await document.fonts.ready;
+    await Promise.allSettled([
+      document.fonts.load('400 16px "Noto Sans Devanagari"'),
+      document.fonts.load('700 16px "Noto Sans Devanagari"'),
+      document.fonts.load('400 16px "Plus Jakarta Sans"'),
+      document.fonts.load('700 16px "Plus Jakarta Sans"'),
+    ]);
+  }
+
+  const pages: HTMLCanvasElement[] = [];
+
+  const createPage = (includeTopRibbon: boolean): CanvasRenderingContext2D => {
+    const canvas = document.createElement('canvas');
+    canvas.width = CANVAS_WIDTH_PX;
+    canvas.height = CANVAS_HEIGHT_PX;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Unable to initialize canvas context for PDF generation.');
+    }
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, CANVAS_WIDTH_PX, CANVAS_HEIGHT_PX);
+    ctx.textBaseline = 'alphabetic';
+
+    if (includeTopRibbon) {
+      const segW = CANVAS_WIDTH_PX / 4;
+      const barH = mmToPx(4);
+      const colors = ['#F59E0B', '#E11D48', '#0D9488', '#2563EB'];
+      colors.forEach((color, i) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(i * segW, 0, segW + 1, barH);
+      });
+    }
+
+    pages.push(canvas);
+    return ctx;
+  };
+
+  let ctx = createPage(true);
   let y = 18;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(20);
-  doc.setTextColor(15, 23, 42);
-  doc.text('PUSHP BAAL MELA 6.0', margin, y);
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(71, 85, 105);
-  y += 6;
-  doc.text('Official Participant Registration Receipt', margin, y);
-  y += 5;
-  doc.text(`${EVENT_DATES_DISPLAY}  |  ${EVENT_VENUE_DISPLAY}`, margin, y);
+  // Header Title
+  setCanvasFont(ctx, { weight: '700', sizePt: 20 });
+  ctx.fillStyle = '#0F172A';
+  ctx.fillText(lang === 'hi' ? t.brandName : 'PUSHP BAAL MELA 6.0', mmToPx(MARGIN_MM), mmToPx(y));
+
+  y += 6.5;
+  setCanvasFont(ctx, { weight: 'normal', sizePt: 10 });
+  ctx.fillStyle = '#475569';
+  ctx.fillText(t.pdfSubtitle, mmToPx(MARGIN_MM), mmToPx(y));
+
+  y += 5.5;
+  const headerVenue =
+    lang === 'hi'
+      ? `${t.heroDates}  |  ${t.footerSummary.split(' · ')[1] || t.heroStatVenueValue}`
+      : `${EVENT_DATES_DISPLAY}  |  ${EVENT_VENUE_DISPLAY}`;
+  ctx.fillText(headerVenue, mmToPx(MARGIN_MM), mmToPx(y));
 
   y += 5;
-  doc.setDrawColor(226, 232, 240);
-  doc.line(margin, y, pageWidth - margin, y);
+  ctx.strokeStyle = '#E2E8F0';
+  ctx.lineWidth = mmToPx(0.3);
+  ctx.beginPath();
+  ctx.moveTo(mmToPx(MARGIN_MM), mmToPx(y));
+  ctx.lineTo(mmToPx(A4_WIDTH_MM - MARGIN_MM), mmToPx(y));
+  ctx.stroke();
 
   // Unique Registration ID Box
   y += 7;
-  doc.setFillColor(255, 251, 235);
-  doc.setDrawColor(252, 211, 77);
-  doc.roundedRect(margin, y, contentWidth, 22, 3, 3, 'FD');
+  drawRoundedRect(ctx, MARGIN_MM, y, CONTENT_WIDTH_MM, 23, 3, '#FFFBEB', '#FCD34D');
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(146, 64, 14);
-  doc.text('UNIQUE REGISTRATION ID', margin + 6, y + 7);
+  setCanvasFont(ctx, { weight: '600', sizePt: 9 });
+  ctx.fillStyle = '#92400E';
+  ctx.fillText(t.pdfUniqueIdLabel, mmToPx(MARGIN_MM + 6), mmToPx(y + 7.5));
 
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(16);
-  doc.setTextColor(15, 23, 42);
-  doc.text(registration.registration_code, margin + 6, y + 16);
+  setCanvasFont(ctx, { weight: '700', sizePt: 16, mono: true });
+  ctx.fillStyle = '#0F172A';
+  ctx.fillText(registration.registration_code, mmToPx(MARGIN_MM + 6), mmToPx(y + 16.5));
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(22, 163, 74);
-  doc.text(
-    `STATUS: ${String(registration.status || 'confirmed').toUpperCase()}`,
-    pageWidth - margin - 6,
-    y + 13,
-    { align: 'right' }
-  );
+  // Status label on the right of the ID box
+  const statusText = `${t.pdfStatusLabel}: ${getLocalizedStatus(
+    registration.status,
+    lang
+  ).toUpperCase()}`;
+  setCanvasFont(ctx, { weight: '700', sizePt: 9.5 });
+  ctx.fillStyle =
+    registration.status === 'cancelled'
+      ? '#E11D48'
+      : registration.status === 'pending_review'
+        ? '#B45309'
+        : '#16A34A';
+  ctx.textAlign = 'right';
+  ctx.fillText(statusText, mmToPx(A4_WIDTH_MM - MARGIN_MM - 6), mmToPx(y + 13.5));
+  ctx.textAlign = 'left';
 
-  const drawSectionHeading = (title: string) => {
-    y += 10;
-    if (y > 265) {
-      doc.addPage();
+  y += 23;
+
+  const ensurePageSpace = (neededMm: number) => {
+    if (y + neededMm > 274) {
+      ctx = createPage(true);
       y = 20;
     }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(15, 23, 42);
-    doc.text(title, margin, y);
+  };
+
+  const drawSectionHeading = (title: string) => {
+    y += 9;
+    ensurePageSpace(14);
+    setCanvasFont(ctx, { weight: '700', sizePt: 11 });
+    ctx.fillStyle = '#0F172A';
+    ctx.fillText(title, mmToPx(MARGIN_MM), mmToPx(y));
     y += 2.5;
-    doc.setDrawColor(226, 232, 240);
-    doc.line(margin, y, pageWidth - margin, y);
-    y += 5;
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = mmToPx(0.3);
+    ctx.beginPath();
+    ctx.moveTo(mmToPx(MARGIN_MM), mmToPx(y));
+    ctx.lineTo(mmToPx(A4_WIDTH_MM - MARGIN_MM), mmToPx(y));
+    ctx.stroke();
+    y += 6;
   };
 
   const drawFieldRow = (label: string, value: string) => {
-    if (y > 272) {
-      doc.addPage();
-      y = 20;
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor(71, 85, 105);
-    doc.text(label, margin, y);
+    const labelColWidth = 54;
+    const valueColWidth = CONTENT_WIDTH_MM - labelColWidth;
 
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(15, 23, 42);
-    const wrapped = doc.splitTextToSize(value || '—', contentWidth - 52);
-    doc.text(wrapped, margin + 52, y);
-    y += Math.max(6, wrapped.length * 5);
+    setCanvasFont(ctx, { weight: '700', sizePt: 9.5 });
+    const labelLines = wrapTextLines(ctx, label, labelColWidth - 3);
+
+    setCanvasFont(ctx, { weight: 'normal', sizePt: 9.5 });
+    const valueLines = wrapTextLines(ctx, value || '—', valueColWidth);
+
+    const maxLines = Math.max(labelLines.length, valueLines.length);
+    const rowHeight = Math.max(6.2, maxLines * 4.9 + 1.4);
+    ensurePageSpace(rowHeight);
+
+    setCanvasFont(ctx, { weight: '700', sizePt: 9.5 });
+    ctx.fillStyle = '#475569';
+    labelLines.forEach((line, idx) => {
+      ctx.fillText(line, mmToPx(MARGIN_MM), mmToPx(y + idx * 4.8));
+    });
+
+    setCanvasFont(ctx, { weight: 'normal', sizePt: 9.5 });
+    ctx.fillStyle = '#0F172A';
+    valueLines.forEach((line, idx) => {
+      ctx.fillText(line, mmToPx(MARGIN_MM + labelColWidth), mmToPx(y + idx * 4.8));
+    });
+
+    y += rowHeight;
   };
 
-  const toPdfSafeText = (text: string): string =>
-    text
-      .replace(/[\u2013\u2014]/g, '-')
-      .replace(/×/g, 'x')
-      .replace(/[^\x20-\x7E\xA0-\xFF]/g, '')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
+  // Section 1: Event Details
+  drawSectionHeading(t.pdfEventDetailsHeading);
+  drawFieldRow(t.pdfEventNameLabel, getLocalizedEventName(event, lang));
 
-  const pdfEventTitle = (() => {
-    const hasDevanagari = /[\u0900-\u097F]/.test(event.name);
-    if (!hasDevanagari) return toPdfSafeText(event.name);
-    const beforeDevanagari = toPdfSafeText(event.name.split(/[\u0900-\u097F]/)[0] || '')
-      .replace(/[-–:,\s!]+$/g, '')
-      .trim();
-    if (/[A-Za-z0-9]/.test(beforeDevanagari) && event.subtitle) {
-      return `${beforeDevanagari} - ${toPdfSafeText(event.subtitle)}`;
-    }
-    if (event.subtitle && event.tagline) {
-      return `${toPdfSafeText(event.subtitle)} - ${toPdfSafeText(event.tagline)}`;
-    }
-    return toPdfSafeText(event.subtitle || event.tagline || event.id_prefix);
-  })();
-
-  y += 20;
-  drawSectionHeading('Event Details');
-  drawFieldRow('Event Name', pdfEventTitle);
   if (ageCategory?.category_name || registration.category_code) {
     drawFieldRow(
-      'Age Category',
-      toPdfSafeText(ageCategory?.category_name || registration.category_code)
+      t.pdfAgeCategoryLabel,
+      getLocalizedCategoryName(
+        ageCategory?.category_name || registration.category_code,
+        lang
+      )
     );
   }
-  drawFieldRow('Event Date', formatReadableDate(event.event_date));
+
+  drawFieldRow(t.pdfEventDateLabel, formatReadableDate(event.event_date, lang));
+
   if (event.reporting_time) {
-    drawFieldRow('Reporting Time', formatTime12h(event.reporting_time));
+    drawFieldRow(
+      t.pdfReportingTimeLabel,
+      formatTime12h(event.reporting_time, lang)
+    );
   }
-  drawFieldRow('Start Time', formatTime12h(event.start_time));
-  drawFieldRow('Venue', toPdfSafeText(event.venue || EVENT_VENUE_DISPLAY));
 
-  const ageCalc = calculateAgeOnEventDate(participant.dob);
-  drawSectionHeading('Participant & Guardian Details');
-  drawFieldRow('Participant Name', toPdfSafeText(participant.participant_name));
-  drawFieldRow('Date of Birth', formatReadableDate(participant.dob));
+  drawFieldRow(t.pdfStartTimeLabel, formatTime12h(event.start_time, lang));
+  drawFieldRow(
+    t.pdfVenueLabel,
+    getLocalizedEventVenue(event, lang) || EVENT_VENUE_DISPLAY
+  );
+
+  // Section 2: Participant & Guardian Details
+  const ageCalc = calculateAgeOnEventDate(participant.dob, undefined, lang);
+  drawSectionHeading(t.pdfParticipantHeading);
+  drawFieldRow(t.pdfParticipantNameLabel, participant.participant_name);
+  drawFieldRow(t.pdfDobLabel, formatReadableDate(participant.dob, lang));
   if (ageCalc) {
-    drawFieldRow('Age on 9 Jan 2027', ageCalc.formatted);
+    drawFieldRow(t.pdfAgeOnEventLabel, ageCalc.formatted);
   }
-  drawFieldRow('Parent / Guardian', toPdfSafeText(participant.parent_name));
-  drawFieldRow('Mobile Number', participant.mobile);
-  drawFieldRow('Address / Locality', toPdfSafeText(participant.address || '') || '-');
+  drawFieldRow(t.pdfParentLabel, participant.parent_name);
+  drawFieldRow(t.pdfMobileLabel, participant.mobile);
+  drawFieldRow(t.pdfAddressLabel, participant.address || '—');
 
+  // Section 3: Event-Specific Responses
   const questions = event.questions || [];
   const answeredQuestions = questions.filter((q) => {
     const raw = registration.answers?.[q.question_key];
     return raw !== undefined && raw !== null && String(raw).trim() !== '';
   });
+
   if (answeredQuestions.length > 0) {
-    drawSectionHeading('Event-Specific Responses');
+    drawSectionHeading(t.pdfResponsesHeading);
     for (const q of answeredQuestions) {
       const raw = registration.answers?.[q.question_key];
       const displayVal =
-        typeof raw === 'boolean' ? (raw ? 'Yes' : 'No') : String(raw ?? '-');
-      drawFieldRow(toPdfSafeText(q.label), toPdfSafeText(displayVal));
+        typeof raw === 'boolean'
+          ? raw
+            ? t.pdfYes
+            : t.pdfNo
+          : getLocalizedQuestionOption(String(raw ?? '—'), lang);
+      drawFieldRow(getLocalizedQuestionLabel(q.label, lang), displayVal);
     }
   }
 
+  // Section 4: Event Guidelines & Rules
   if (event.rules && event.rules.length > 0) {
-    drawSectionHeading('Event Guidelines & Rules');
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(51, 65, 85);
-    event.rules.forEach((rule, idx) => {
-      if (y > 272) {
-        doc.addPage();
-        y = 20;
-      }
-      const lines = doc.splitTextToSize(`${idx + 1}. ${toPdfSafeText(rule)}`, contentWidth);
-      doc.text(lines, margin, y);
-      y += lines.length * 4.5 + 1.5;
+    drawSectionHeading(t.pdfRulesHeading);
+    const localizedRules = getLocalizedEventRules(event.rules, lang);
+    setCanvasFont(ctx, { weight: 'normal', sizePt: 9 });
+
+    localizedRules.forEach((rule, idx) => {
+      const lines = wrapTextLines(ctx, `${idx + 1}. ${rule}`, CONTENT_WIDTH_MM);
+      const blockHeight = lines.length * 4.5 + 1.8;
+      ensurePageSpace(blockHeight);
+      setCanvasFont(ctx, { weight: 'normal', sizePt: 9 });
+      ctx.fillStyle = '#334155';
+      lines.forEach((line, lineIdx) => {
+        ctx.fillText(line, mmToPx(MARGIN_MM), mmToPx(y + lineIdx * 4.5));
+      });
+      y += blockHeight;
     });
   }
 
-  const footerY = 282;
-  doc.setDrawColor(226, 232, 240);
-  doc.line(margin, footerY - 5, pageWidth - margin, footerY - 5);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text(
-    `Registered on ${new Date(registration.created_at).toLocaleString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-    })} · Please bring this receipt to the registration desk.`,
-    margin,
-    footerY
+  // Footer on every page
+  const registeredTime = new Date(registration.created_at).toLocaleString(
+    lang === 'hi' ? 'hi-IN' : 'en-IN',
+    { timeZone: 'Asia/Kolkata' }
   );
+  const footerText = `${t.pdfFooterPrefix} ${registeredTime} · ${t.pdfFooterInstruction}`;
+
+  pages.forEach((canvas, idx) => {
+    const pageCtx = canvas.getContext('2d');
+    if (!pageCtx) return;
+    const footerY = 283;
+    pageCtx.strokeStyle = '#E2E8F0';
+    pageCtx.lineWidth = mmToPx(0.3);
+    pageCtx.beginPath();
+    pageCtx.moveTo(mmToPx(MARGIN_MM), mmToPx(footerY - 5));
+    pageCtx.lineTo(mmToPx(A4_WIDTH_MM - MARGIN_MM), mmToPx(footerY - 5));
+    pageCtx.stroke();
+
+    setCanvasFont(pageCtx, { weight: 'normal', sizePt: 8.2 });
+    pageCtx.fillStyle = '#64748B';
+    pageCtx.fillText(footerText, mmToPx(MARGIN_MM), mmToPx(footerY));
+
+    if (pages.length > 1) {
+      pageCtx.textAlign = 'right';
+      pageCtx.fillText(
+        `${idx + 1} / ${pages.length}`,
+        mmToPx(A4_WIDTH_MM - MARGIN_MM),
+        mmToPx(footerY)
+      );
+      pageCtx.textAlign = 'left';
+    }
+  });
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  pages.forEach((canvas, index) => {
+    if (index > 0) {
+      doc.addPage();
+    }
+    const imgData = canvas.toDataURL('image/jpeg', 0.94);
+    doc.addImage(imgData, 'JPEG', 0, 0, A4_WIDTH_MM, A4_HEIGHT_MM, undefined, 'FAST');
+  });
 
   doc.save(`${registration.registration_code}_Receipt.pdf`);
 }

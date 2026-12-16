@@ -9,6 +9,17 @@ import {
   MapPin,
   X,
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  getLocalizedCategoryName,
+  getLocalizedEventDescription,
+  getLocalizedEventName,
+  getLocalizedEventRules,
+  getLocalizedEventVenue,
+  getLocalizedPaintingThemes,
+  getLocalizedPerformanceCategory,
+  getLocalizedSecondaryHeadline,
+} from '../i18n/eventContent';
 import type {
   PortalEvent,
   RegistrationConfirmation,
@@ -21,6 +32,7 @@ import {
   formatTime12h,
 } from '../utils/eligibility';
 import { downloadRegistrationReceiptPdf } from '../utils/pdfReceipt';
+import { DobSelector } from './DobSelector';
 
 interface RegistrationModalProps {
   event: PortalEvent | null;
@@ -35,6 +47,7 @@ export function RegistrationModal({
   onClose,
   onSuccess,
 }: RegistrationModalProps) {
+  const { lang, t, localizeError } = useLanguage();
   const [participantName, setParticipantName] = useState('');
   const [dob, setDob] = useState(initialDob);
   const [parentName, setParentName] = useState('');
@@ -42,6 +55,7 @@ export function RegistrationModal({
   const [address, setAddress] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [pdfDownloading, setPdfDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const [confirmation, setConfirmation] =
@@ -49,15 +63,24 @@ export function RegistrationModal({
 
   if (!event) return null;
 
+  const localizedTitle = getLocalizedEventName(event, lang);
+  const secondaryHeadline = getLocalizedSecondaryHeadline(event, lang);
+  const localizedDescription = getLocalizedEventDescription(event, lang);
+  const localizedVenue =
+    getLocalizedEventVenue(event, lang) ||
+    (lang === 'hi' ? 'श्री देवेन्द्र धाम' : 'Shri Devendra Dham');
+  const localizedPaintingThemes = getLocalizedPaintingThemes(event.painting_themes, lang);
+  const localizedRules = getLocalizedEventRules(event.rules || [], lang);
+
   const eligibility = dob
-    ? checkEventEligibility(event, dob)
+    ? checkEventEligibility(event, dob, lang)
     : {
         eligible: false,
         matchingCategory: null,
-        reason: 'Please enter the child’s date of birth to verify eligibility.',
+        reason: t.errEnterDobFirst,
         ageSummary: '',
       };
-  const ageCalc = dob ? calculateAgeOnEventDate(dob) : null;
+  const ageCalc = dob ? calculateAgeOnEventDate(dob, undefined, lang) : null;
 
   const isCapacityFull =
     typeof event.capacity === 'number' &&
@@ -71,23 +94,23 @@ export function RegistrationModal({
     setReviewNotice(null);
 
     if (!event.registration_open) {
-      setError('Registrations for this event are currently closed.');
+      setError(t.errEventClosed);
       return;
     }
 
     if (isCapacityFull) {
-      setError('All seats for this event have been filled (First Come, First Served).');
+      setError(t.errCapacityFull);
       return;
     }
 
     if (!eligibility.eligible) {
-      setError(eligibility.reason || 'Child date of birth is not eligible for this event.');
+      setError(eligibility.reason || t.errDobNotEligible);
       return;
     }
 
     const phoneDigits = mobile.replace(/\D/g, '');
     if (phoneDigits.length < 10 || phoneDigits.length > 15) {
-      setError('Please enter a valid 10-digit mobile number.');
+      setError(t.errInvalidMobile);
       return;
     }
 
@@ -108,20 +131,19 @@ export function RegistrationModal({
 
       const contentType = res.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
-        setError(`Server returned an unexpected response (HTTP ${res.status}). Please try again.`);
+        setError(`${t.errUnexpectedResponse} (HTTP ${res.status})`);
         return;
       }
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Unable to complete registration.');
+        setError(localizeError(data.error) || t.errUnexpectedResponse);
         return;
       }
 
       if (data.flaggedForReview) {
         setReviewNotice(
-          data.message ||
-            'Your registration requires verification. Please contact the organising committee.'
+          localizeError(data.message) || t.regVerificationDefaultMsg
         );
         return;
       }
@@ -130,9 +152,31 @@ export function RegistrationModal({
       setConfirmation(conf);
       onSuccess(conf);
     } catch {
-      setError('Network error while submitting registration. Please try again.');
+      setError(t.errNetworkRegister);
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleDownloadPdf() {
+    if (!confirmation) return;
+    try {
+      setError(null);
+      setPdfDownloading(true);
+      await downloadRegistrationReceiptPdf({
+        registration: confirmation.registration,
+        participant: confirmation.participant,
+        event: confirmation.event,
+        ageCategory: confirmation.ageCategory,
+        lang,
+      });
+    } catch (pdfErr) {
+      const msg = pdfErr instanceof Error ? pdfErr.message : '';
+      setError(
+        `${t.errPdfFailedPrefix} (${confirmation.registration.registration_code}) ${msg}`.trim()
+      );
+    } finally {
+      setPdfDownloading(false);
     }
   }
 
@@ -152,32 +196,25 @@ export function RegistrationModal({
                 {event.id_prefix}
               </span>
               <span aria-hidden="true">·</span>
-              <span>{formatEventAgeSummary(event)}</span>
+              <span>{formatEventAgeSummary(event, lang)}</span>
             </div>
             <h2
               id="event-modal-title"
-              className="font-display text-xl sm:text-2xl font-bold text-slate-900 leading-snug"
+              className="font-display text-lg sm:text-2xl font-bold text-slate-900 leading-snug break-words"
             >
-              {event.name}
+              {localizedTitle}
             </h2>
-            {event.id === 'fancy_dress' || event.id === 'smart_baby' ? (
-              <p className="text-xs sm:text-sm font-medium text-rose-700 mt-0.5">
-                {event.subtitle}
-                {event.tagline ? ` · ${event.tagline}` : ''}
+            {secondaryHeadline && (
+              <p className="text-xs sm:text-sm font-medium text-rose-700 mt-0.5 break-words">
+                {secondaryHeadline}
               </p>
-            ) : (
-              (event.id === 'rangotsav' ? event.subtitle : event.tagline) && (
-                <p className="text-xs sm:text-sm font-medium text-rose-700 mt-0.5">
-                  {event.id === 'rangotsav' ? event.subtitle : event.tagline}
-                </p>
-              )
             )}
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close registration modal"
+            aria-label={t.regModalCloseAria}
             className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
@@ -196,7 +233,7 @@ export function RegistrationModal({
                   <AlertCircle className="w-7 h-7" />
                 </div>
                 <h3 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-                  Verification Required
+                  {t.regVerificationRequiredTitle}
                 </h3>
                 <p className="text-sm sm:text-base font-medium text-amber-950 max-w-md mx-auto">
                   {reviewNotice}
@@ -208,7 +245,7 @@ export function RegistrationModal({
                   onClick={onClose}
                   className="px-6 min-h-[44px] py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  Back to Events
+                  {t.backToEvents}
                 </button>
               </div>
             </div>
@@ -219,24 +256,28 @@ export function RegistrationModal({
                   <CheckCircle2 className="w-7 h-7" />
                 </div>
                 <h3 className="font-display text-2xl font-bold text-slate-900">
-                  Registration Confirmed
+                  {t.regConfirmedTitle}
                 </h3>
                 <p className="text-sm text-slate-600 max-w-md mx-auto">
-                  {confirmation.participant.participant_name} is registered for{' '}
+                  {confirmation.participant.participant_name}{' '}
+                  {t.regConfirmedIsRegisteredFor}{' '}
                   <span className="font-semibold text-slate-900">
-                    {confirmation.event.name}
+                    {getLocalizedEventName(confirmation.event, lang)}
                   </span>
                   {confirmation.ageCategory
-                    ? ` (${confirmation.ageCategory.category_name})`
+                    ? ` (${getLocalizedCategoryName(
+                        confirmation.ageCategory.category_name,
+                        lang
+                      )})`
                     : ''}
                   .
                 </p>
 
-                <div className="inline-block px-6 py-3 rounded-2xl bg-white border border-emerald-300 mt-2">
+                <div className="inline-block max-w-full px-5 sm:px-6 py-3 rounded-2xl bg-white border border-emerald-300 mt-2">
                   <span className="block text-[11px] font-medium text-slate-500">
-                    Unique Registration ID
+                    {t.regUniqueIdLabel}
                   </span>
-                  <span className="font-mono text-2xl font-bold tracking-tight text-slate-900">
+                  <span className="font-mono text-xl sm:text-2xl font-bold tracking-tight text-slate-900 break-all">
                     {confirmation.registration.registration_code}
                   </span>
                 </div>
@@ -244,28 +285,36 @@ export function RegistrationModal({
 
               <div className="grid sm:grid-cols-2 gap-4 text-sm bg-slate-50 rounded-2xl p-5 border border-slate-200">
                 <div>
-                  <span className="text-slate-500 block text-xs">Participant</span>
+                  <span className="text-slate-500 block text-xs">
+                    {t.regParticipantLabel}
+                  </span>
                   <span className="font-semibold text-slate-900">
                     {confirmation.participant.participant_name}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-xs">Date of Birth</span>
+                  <span className="text-slate-500 block text-xs">
+                    {t.regDobLabel}
+                  </span>
                   <span className="font-semibold text-slate-900">
-                    {formatReadableDate(confirmation.participant.dob)}
+                    {formatReadableDate(confirmation.participant.dob, lang)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-xs">Parent / Guardian</span>
+                  <span className="text-slate-500 block text-xs">
+                    {t.regParentGuardianLabel}
+                  </span>
                   <span className="font-semibold text-slate-900">
                     {confirmation.participant.parent_name} · {confirmation.participant.mobile}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-xs">Schedule</span>
+                  <span className="text-slate-500 block text-xs">
+                    {t.regScheduleLabel}
+                  </span>
                   <span className="font-semibold text-slate-900">
-                    {formatReadableDate(confirmation.event.event_date)} ·{' '}
-                    {formatTime12h(confirmation.event.start_time)}
+                    {formatReadableDate(confirmation.event.event_date, lang)} ·{' '}
+                    {formatTime12h(confirmation.event.start_time, lang)}
                   </span>
                 </div>
               </div>
@@ -273,34 +322,23 @@ export function RegistrationModal({
               <div className="flex flex-col sm:flex-row gap-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    try {
-                      setError(null);
-                      downloadRegistrationReceiptPdf({
-                        registration: confirmation.registration,
-                        participant: confirmation.participant,
-                        event: confirmation.event,
-                        ageCategory: confirmation.ageCategory,
-                      });
-                    } catch (pdfErr) {
-                      setError(
-                        pdfErr instanceof Error
-                          ? `Registration succeeded (${confirmation.registration.registration_code}), but PDF download failed: ${pdfErr.message}`
-                          : `Registration succeeded (${confirmation.registration.registration_code}), but PDF download failed. Please retry downloading.`
-                      );
-                    }
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 min-h-[44px] py-3 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition-colors cursor-pointer"
+                  disabled={pdfDownloading}
+                  onClick={handleDownloadPdf}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 min-h-[44px] py-3 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>Download PDF Receipt</span>
+                  {pdfDownloading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  <span>{pdfDownloading ? t.preparingPdf : t.downloadPdfReceipt}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
                   className="px-6 min-h-[44px] py-3 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
                 >
-                  Back to Events
+                  {t.backToEvents}
                 </button>
               </div>
               {error && (
@@ -315,11 +353,9 @@ export function RegistrationModal({
           ) : (
             <>
               {/* 1. Event Description (paired with Event Title in header) */}
-              {(event.description ||
-                (event.id === 'rangotsav' ? event.tagline : event.subtitle)) && (
+              {localizedDescription && (
                 <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-line">
-                  {event.description ||
-                    (event.id === 'rangotsav' ? event.tagline : event.subtitle)}
+                  {localizedDescription}
                 </p>
               )}
 
@@ -328,9 +364,11 @@ export function RegistrationModal({
                 <div className="flex items-start gap-2.5">
                   <Calendar className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
                   <div>
-                    <span className="block text-xs text-slate-500">Event Date</span>
+                    <span className="block text-xs text-slate-500">
+                      {t.quickViewEventDate}
+                    </span>
                     <span className="font-semibold text-slate-900">
-                      {formatReadableDate(event.event_date)}
+                      {formatReadableDate(event.event_date, lang)}
                     </span>
                   </div>
                 </div>
@@ -339,18 +377,24 @@ export function RegistrationModal({
                     <div className="flex items-start gap-2.5">
                       <Clock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                       <div>
-                        <span className="block text-xs text-slate-500">Reporting Time</span>
+                        <span className="block text-xs text-slate-500">
+                          {t.quickViewReportingTime}
+                        </span>
                         <span className="font-semibold text-slate-900">
-                          {formatTime12h(event.reporting_time)}
+                          {formatTime12h(event.reporting_time, lang)}
                         </span>
                       </div>
                     </div>
                     <div className="flex items-start gap-2.5">
                       <Clock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                       <div>
-                        <span className="block text-xs text-slate-500">Competition Start Time</span>
+                        <span className="block text-xs text-slate-500">
+                          {t.quickViewCompetitionStartTime}
+                        </span>
                         <span className="font-semibold text-slate-900">
-                          {`${formatTime12h(event.start_time)}${event.id === 'rangotsav' ? ' onwards' : ''}`}
+                          {`${formatTime12h(event.start_time, lang)}${
+                            event.id === 'rangotsav' ? ` ${t.onwardsSuffix}` : ''
+                          }`}
                         </span>
                       </div>
                     </div>
@@ -359,9 +403,11 @@ export function RegistrationModal({
                   <div className="flex items-start gap-2.5">
                     <Clock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                     <div>
-                      <span className="block text-xs text-slate-500">Start Time</span>
+                      <span className="block text-xs text-slate-500">
+                        {t.quickViewStartTime}
+                      </span>
                       <span className="font-semibold text-slate-900">
-                        {`${formatTime12h(event.start_time)}${event.id === 'one_minute' || event.id === 'fancy_dress' || event.id === 'smart_baby' ? ' onwards' : ''}`}
+                        {`${formatTime12h(event.start_time, lang)} ${t.onwardsSuffix}`}
                       </span>
                     </div>
                   </div>
@@ -369,22 +415,32 @@ export function RegistrationModal({
                 <div className={`flex items-start gap-2.5 ${event.reporting_time ? '' : 'sm:col-span-2'}`}>
                   <MapPin className="w-4 h-4 text-teal-600 mt-0.5 shrink-0" />
                   <div>
-                    <span className="block text-xs text-slate-500">Venue</span>
+                    <span className="block text-xs text-slate-500">
+                      {t.quickViewVenue}
+                    </span>
                     <span className="font-semibold text-slate-900">
-                      {event.venue || 'Shri Devendra Dham'}
+                      {localizedVenue}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {(event.id === 'rangotsav' || event.id === 'one_minute' || event.id === 'fancy_dress' || event.id === 'smart_baby' || (typeof event.capacity === 'number' && event.capacity > 0)) && (
+              {(event.id === 'rangotsav' ||
+                event.id === 'one_minute' ||
+                event.id === 'fancy_dress' ||
+                event.id === 'smart_baby' ||
+                (typeof event.capacity === 'number' && event.capacity > 0)) && (
                 <div className="px-4 py-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    <strong className="text-emerald-900">Registration Fee: FREE</strong> · Limited seats (First Come, First Served) · No on-the-spot registration · Bring your <span className="font-mono font-semibold">{event.id_prefix}</span> code on competition day
+                    <strong className="text-emerald-900">{t.regFreeBannerFree}</strong> ·{' '}
+                    {t.regFreeBannerDetailsPrefix}{' '}
+                    <span className="font-mono font-semibold">{event.id_prefix}</span>{' '}
+                    {t.regFreeBannerDetailsSuffix}
                   </span>
                   {typeof event.capacity === 'number' && event.capacity > 0 && (
                     <span className="font-semibold text-slate-900 tabular-nums">
-                      {Math.max(0, event.capacity - event.registration_count)} of {event.capacity} seats remaining
+                      {Math.max(0, event.capacity - event.registration_count)} /{' '}
+                      {event.capacity} {t.seatsRemainingText}
                     </span>
                   )}
                 </div>
@@ -394,7 +450,7 @@ export function RegistrationModal({
               {event.age_categories.length > 0 && (
                 <div className="space-y-2.5">
                   <h3 className="font-display text-sm font-bold text-slate-900">
-                    Age Categories & DOB Cutoffs
+                    {t.regAgeCategoriesHeading}
                   </h3>
                   <div className="grid sm:grid-cols-2 gap-2.5">
                     {event.age_categories.map((cat) => (
@@ -406,10 +462,12 @@ export function RegistrationModal({
                             : 'bg-white border-slate-200 text-slate-700'
                         }`}
                       >
-                        <div className="font-semibold">{cat.category_name}</div>
+                        <div className="font-semibold">
+                          {getLocalizedCategoryName(cat.category_name, lang)}
+                        </div>
                         <div className="text-slate-500 mt-0.5">
-                          DOB: {formatReadableDate(cat.dob_start)} to{' '}
-                          {formatReadableDate(cat.dob_end)}
+                          {t.quickViewDobPrefix} {formatReadableDate(cat.dob_start, lang)}{' '}
+                          {t.quickViewTo} {formatReadableDate(cat.dob_end, lang)}
                         </div>
                       </div>
                     ))}
@@ -421,7 +479,7 @@ export function RegistrationModal({
               {event.performance_categories && event.performance_categories.length > 0 && (
                 <div className="space-y-2.5">
                   <h3 className="font-display text-sm font-bold text-slate-900">
-                    Performance Categories
+                    {t.quickViewPerformanceCategoriesHeading}
                   </h3>
                   <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-2">
                     {event.performance_categories.map((category) => (
@@ -429,7 +487,7 @@ export function RegistrationModal({
                         key={category}
                         className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800"
                       >
-                        {category}
+                        {getLocalizedPerformanceCategory(category, lang)}
                       </div>
                     ))}
                   </div>
@@ -437,18 +495,18 @@ export function RegistrationModal({
               )}
 
               {/* Painting Themes & Suggested Topics (display only, no extra form fields) */}
-              {event.painting_themes && event.painting_themes.length > 0 && (
+              {localizedPaintingThemes && localizedPaintingThemes.length > 0 && (
                 <div className="space-y-3">
                   <div>
                     <h3 className="font-display text-sm font-bold text-slate-900">
-                      Painting Themes & Suggested Topics
+                      {t.quickViewPaintingThemesHeading}
                     </h3>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Participants may choose ANY ONE topic from the following six broad themes.
+                      {t.quickViewPaintingThemesIntro}
                     </p>
                   </div>
                   <div className="grid sm:grid-cols-2 gap-3">
-                    {event.painting_themes.map((item, idx) => (
+                    {localizedPaintingThemes.map((item, idx) => (
                       <div
                         key={item.theme}
                         className="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2"
@@ -467,7 +525,7 @@ export function RegistrationModal({
                 </div>
               )}
 
-              {/* 4. Event Rules & Guidelines (strictly from Supabase, never invented) */}
+              {/* 4. Event Rules & Guidelines */}
               <section
                 aria-labelledby="event-rules-heading"
                 className="p-4 sm:p-5 rounded-2xl bg-amber-50/45 border border-amber-200/80 space-y-3"
@@ -477,18 +535,21 @@ export function RegistrationModal({
                     id="event-rules-heading"
                     className="font-display text-base font-bold text-slate-900"
                   >
-                    Event Rules & Guidelines
+                    {t.quickViewRulesHeading}
                   </h3>
-                  {event.rules && event.rules.length > 0 && (
+                  {localizedRules.length > 0 && (
                     <span className="text-xs font-medium text-slate-500 tabular-nums">
-                      {event.rules.length} {event.rules.length === 1 ? 'rule' : 'rules'}
+                      {localizedRules.length}{' '}
+                      {localizedRules.length === 1
+                        ? t.quickViewRuleSingular
+                        : t.quickViewRulePlural}
                     </span>
                   )}
                 </div>
 
-                {event.rules && event.rules.length > 0 ? (
+                {localizedRules.length > 0 ? (
                   <ol className="space-y-3">
-                    {event.rules.map((rule, idx) => (
+                    {localizedRules.map((rule, idx) => (
                       <li
                         key={`${event.id}-rule-${idx}`}
                         className="flex items-start gap-3 text-sm text-slate-700 leading-relaxed"
@@ -506,9 +567,7 @@ export function RegistrationModal({
                     ))}
                   </ol>
                 ) : (
-                  <p className="text-sm text-slate-600">
-                    Event rules will be announced soon.
-                  </p>
+                  <p className="text-sm text-slate-600">{t.quickViewRulesSoon}</p>
                 )}
               </section>
 
@@ -516,9 +575,7 @@ export function RegistrationModal({
                 <div className="p-4 rounded-2xl bg-slate-100 border border-slate-200 flex items-center gap-3 text-sm text-slate-700">
                   <AlertCircle className="w-5 h-5 text-slate-600 shrink-0" />
                   <span>
-                    {isCapacityFull
-                      ? 'All seats for this event have been filled (First Come, First Served).'
-                      : 'Registrations for this event are currently disabled by the organising committee.'}
+                    {isCapacityFull ? t.regFullBanner : t.regClosedBanner}
                   </span>
                 </div>
               )}
@@ -527,7 +584,7 @@ export function RegistrationModal({
               <form onSubmit={handleSubmit} className="space-y-5 pt-2 border-t border-slate-200">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-display text-lg font-bold text-slate-900">
-                    Participant Registration Form
+                    {t.regFormHeading}
                   </h3>
                   {dob && (
                     <span
@@ -542,13 +599,13 @@ export function RegistrationModal({
                   )}
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="min-w-0 sm:col-span-2">
                     <label
                       htmlFor="reg-child-name"
                       className="block text-sm font-medium text-slate-700 mb-1.5"
                     >
-                      Child Full Name <span className="text-rose-600">*</span>
+                      {t.regChildFullNameLabel} <span className="text-rose-600">*</span>
                     </label>
                     <input
                       id="reg-child-name"
@@ -556,26 +613,20 @@ export function RegistrationModal({
                       required
                       value={participantName}
                       onChange={(e) => setParticipantName(e.target.value)}
-                      placeholder="Enter participant's full name"
-                      className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
+                      placeholder={t.regChildFullNamePlaceholder}
+                      className="w-full min-w-0 px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
                   </div>
 
-                  <div className="min-w-0">
-                    <label
-                      htmlFor="reg-child-dob"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      Child Date of Birth <span className="text-rose-600">*</span>
-                    </label>
-                    <input
-                      id="reg-child-dob"
-                      type="date"
+                  <div className="min-w-0 sm:col-span-2">
+                    <DobSelector
+                      idPrefix="reg-child-dob"
+                      label={t.regChildDobLabel}
                       required
-                      max="2027-01-08"
                       value={dob}
-                      onChange={(e) => setDob(e.target.value)}
-                      className="w-full min-w-0 appearance-none px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
+                      onChange={setDob}
+                      showClearButton
+                      accent="amber"
                     />
                   </div>
 
@@ -584,7 +635,7 @@ export function RegistrationModal({
                       htmlFor="reg-parent-name"
                       className="block text-sm font-medium text-slate-700 mb-1.5"
                     >
-                      Parent / Guardian Name <span className="text-rose-600">*</span>
+                      {t.regParentNameLabel} <span className="text-rose-600">*</span>
                     </label>
                     <input
                       id="reg-parent-name"
@@ -592,7 +643,7 @@ export function RegistrationModal({
                       required
                       value={parentName}
                       onChange={(e) => setParentName(e.target.value)}
-                      placeholder="Parent or guardian full name"
+                      placeholder={t.regParentNamePlaceholder}
                       className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
                   </div>
@@ -602,7 +653,7 @@ export function RegistrationModal({
                       htmlFor="reg-parent-phone"
                       className="block text-sm font-medium text-slate-700 mb-1.5"
                     >
-                      Parent Mobile Number <span className="text-rose-600">*</span>
+                      {t.regParentPhoneLabel} <span className="text-rose-600">*</span>
                     </label>
                     <input
                       id="reg-parent-phone"
@@ -611,7 +662,7 @@ export function RegistrationModal({
                       required
                       value={mobile}
                       onChange={(e) => setMobile(e.target.value)}
-                      placeholder="10-digit mobile number"
+                      placeholder={t.regParentPhonePlaceholder}
                       className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
                   </div>
@@ -621,14 +672,14 @@ export function RegistrationModal({
                       htmlFor="reg-address"
                       className="block text-sm font-medium text-slate-700 mb-1.5"
                     >
-                      Address / Locality
+                      {t.regAddressLabel}
                     </label>
                     <input
                       id="reg-address"
                       type="text"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Area, Udaipur"
+                      placeholder={t.regAddressPlaceholder}
                       className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
                   </div>
@@ -649,7 +700,7 @@ export function RegistrationModal({
                     onClick={onClose}
                     className="w-full sm:w-auto px-5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
-                    Cancel
+                    {t.cancelBtn}
                   </button>
                   <button
                     type="submit"
@@ -659,10 +710,10 @@ export function RegistrationModal({
                     {submitting ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Submitting...</span>
+                        <span>{t.submittingBtn}</span>
                       </>
                     ) : (
-                      <span>Confirm Registration</span>
+                      <span>{t.confirmRegistrationBtn}</span>
                     )}
                   </button>
                 </div>

@@ -3,6 +3,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { Navbar } from './components/Navbar';
 import { PublicPortal } from './components/PublicPortal';
 import { ReceiptLookupModal } from './components/ReceiptLookupModal';
+import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 import type { PortalBootstrapResponse } from './types/portal';
 
 function getInitialMode(): 'public' | 'admin' {
@@ -15,7 +16,8 @@ function getInitialMode(): 'public' | 'admin' {
   return 'public';
 }
 
-export default function App() {
+function AppContent() {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<'public' | 'admin'>(getInitialMode);
   const [portalData, setPortalData] = useState<PortalBootstrapResponse | null>(
     null
@@ -35,7 +37,7 @@ export default function App() {
           tablesReady: false,
           missingTables: [],
           events: [],
-          setupError: `Backend API (/api/portal) returned HTTP ${res.status} (${contentType || 'non-JSON'}). Verify Netlify Functions and /api/* redirects are deployed.`,
+          setupError: `${t.apiFailedDefaultMsg} (HTTP ${res.status})`,
         });
         return;
       }
@@ -52,13 +54,12 @@ export default function App() {
         tablesReady: false,
         missingTables: [],
         events: [],
-        setupError:
-          'Unable to reach portal backend API (/api/portal). Check your network or Netlify Function deployment.',
+        setupError: t.apiFailedDefaultMsg,
       });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t.apiFailedDefaultMsg]);
 
   useEffect(() => {
     loadPortalData();
@@ -112,5 +113,13 @@ export default function App() {
         onClose={() => setReceiptLookupOpen(false)}
       />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <LanguageProvider>
+      <AppContent />
+    </LanguageProvider>
   );
 }

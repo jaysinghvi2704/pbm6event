@@ -94,10 +94,7 @@ export function PublicPortal({
     [eligibleResults, lang]
   );
 
-  const fullVenueLabel =
-    lang === 'hi'
-      ? 'श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर, राजस्थान'
-      : EVENT_VENUE_DISPLAY;
+  const fullVenueLabel = EVENT_VENUE_DISPLAY;
 
   return (
     <div className="bg-[#FFFDF7] overflow-x-clip">
@@ -171,7 +168,7 @@ export function PublicPortal({
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 sm:gap-5 pt-4 border-t border-amber-200/80 max-w-lg">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-5 pt-4 border-t border-amber-200/80 max-w-xl">
                 <div className="min-w-0">
                   <span className="block text-[11px] sm:text-xs font-medium text-slate-500">
                     {t.heroStatDatesLabel}
@@ -188,11 +185,11 @@ export function PublicPortal({
                     {events.length} {t.heroStatEventsSuffix}
                   </span>
                 </div>
-                <div className="min-w-0">
+                <div className="col-span-2 sm:col-span-1 min-w-0">
                   <span className="block text-[11px] sm:text-xs font-medium text-slate-500">
                     {t.heroStatVenueLabel}
                   </span>
-                  <span className="font-display font-bold text-teal-800 text-xs sm:text-base leading-tight block mt-0.5 break-words">
+                  <span className="font-display font-bold text-teal-800 text-xs sm:text-sm leading-snug block mt-0.5 break-words">
                     {t.heroStatVenueValue}
                   </span>
                 </div>

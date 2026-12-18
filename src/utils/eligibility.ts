@@ -9,7 +9,7 @@ import { getLocalizedCategoryName } from '../i18n/eventContent';
 export const EVENT_START_DATE = '2027-01-09';
 export const EVENT_DATES_DISPLAY = 'Saturday, 9 January & Sunday, 10 January 2027';
 export const EVENT_VENUE_DISPLAY =
-  'Shri Devendra Dham, Opposite Celebration Mall, Udaipur, Rajasthan';
+  'Shri Devendra Dham, Opposite Celebration Mall, Udaipur';
 
 export interface CalculatedAge {
   years: number;

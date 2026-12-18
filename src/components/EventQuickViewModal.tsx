@@ -48,10 +48,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
   const secondaryHeadline = getLocalizedSecondaryHeadline(event, lang);
   const activityDescription = getLocalizedEventDescription(event, lang);
   const localizedVenue =
-    getLocalizedEventVenue(event, lang) ||
-    (lang === 'hi'
-      ? 'श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर, राजस्थान'
-      : EVENT_VENUE_DISPLAY);
+    getLocalizedEventVenue(event, lang) || EVENT_VENUE_DISPLAY;
   const localizedPaintingThemes = getLocalizedPaintingThemes(event.painting_themes, lang);
   const localizedRules = getLocalizedEventRules(event.rules || [], lang);
 

@@ -600,7 +600,7 @@ async function syncOneMinuteOfficialConfig(): Promise<void> {
 
     if (
       rawSubtitle === 'A Stage to Shine, A Minute to Impress!' ||
-      rawVenue === 'Shree Devendra Dham, Udaipur' ||
+      rawVenue !== EVENT_VENUE_DISPLAY ||
       String(ev.event_date || '') !== '2027-01-10' ||
       String(ev.start_time || '') !== '10:15:00'
     ) {
@@ -612,7 +612,7 @@ async function syncOneMinuteOfficialConfig(): Promise<void> {
             'Calling all little stars! Get ready to showcase your talent, confidence and creativity in just ONE MINUTE!',
           event_date: '2027-01-10',
           start_time: '10:15:00',
-          venue: 'Shree Devendra Dham, Udaipur, Rajasthan',
+          venue: EVENT_VENUE_DISPLAY,
         })
         .eq('id', 'one_minute');
 
@@ -726,7 +726,7 @@ async function syncRangotsavOfficialConfig(): Promise<void> {
       /[\u0900-\u097F]/.test(rawName) ||
       /[\u0900-\u097F]/.test(rawSubtitle) ||
       rawName === 'Rangotsav - Drawing & Painting Competition' ||
-      rawVenue === 'Library & Readers Room, Shri Devendra Dham, Opposite Celebration Mall, Udaipur'
+      rawVenue !== EVENT_VENUE_DISPLAY
     ) {
       const { error: updErr } = await supabase
         .from('events')
@@ -736,7 +736,7 @@ async function syncRangotsavOfficialConfig(): Promise<void> {
           event_date: '2027-01-09',
           reporting_time: '13:15:00',
           start_time: '13:30:00',
-          venue: 'Library & Readers Room, Shri Devendra Dham, Opposite Celebration Mall, Udaipur.',
+          venue: EVENT_VENUE_DISPLAY,
         })
         .eq('id', 'rangotsav');
 
@@ -860,7 +860,7 @@ async function syncFancyDressOfficialConfig(): Promise<void> {
     if (
       /[\u0900-\u097F]/.test(rawName) ||
       /[\u0900-\u097F]/.test(rawSubtitle) ||
-      rawVenue === 'Shree Devendra Dham, Udaipur'
+      rawVenue !== EVENT_VENUE_DISPLAY
     ) {
       const { error: updErr } = await supabase
         .from('events')
@@ -869,7 +869,7 @@ async function syncFancyDressOfficialConfig(): Promise<void> {
           subtitle: 'Fancy Dress Competition',
           event_date: '2027-01-09',
           start_time: '15:15:00',
-          venue: 'Shree Devendra Dham, Udaipur, Rajasthan.',
+          venue: EVENT_VENUE_DISPLAY,
         })
         .eq('id', 'fancy_dress');
 
@@ -975,7 +975,7 @@ async function syncSmartBabyOfficialConfig(): Promise<void> {
 
     if (
       rawSubtitle === 'Little Stars, Big Smiles!' ||
-      rawVenue === 'Shree Devendra Dham, Udaipur'
+      rawVenue !== EVENT_VENUE_DISPLAY
     ) {
       const { error: updErr } = await supabase
         .from('events')
@@ -984,7 +984,7 @@ async function syncSmartBabyOfficialConfig(): Promise<void> {
           subtitle: 'LITTLE STARS, BIG SMILES!',
           event_date: '2027-01-10',
           start_time: '14:15:00',
-          venue: 'Shree Devendra Dham, Opposite Celebration Mall, Udaipur, Rajasthan.',
+          venue: EVENT_VENUE_DISPLAY,
         })
         .eq('id', 'smart_baby');
 

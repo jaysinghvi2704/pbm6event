@@ -244,9 +244,13 @@ export async function downloadRegistrationReceiptPdf(params: {
   y += 5.5;
   const headerVenue =
     lang === 'hi'
-      ? `${t.heroDates}  |  ${t.footerSummary.split(' · ')[1] || t.heroStatVenueValue}`
+      ? `${t.heroDates}  |  ${EVENT_VENUE_DISPLAY}`
       : `${EVENT_DATES_DISPLAY}  |  ${EVENT_VENUE_DISPLAY}`;
-  ctx.fillText(headerVenue, mmToPx(MARGIN_MM), mmToPx(y));
+  const headerVenueLines = wrapTextLines(ctx, headerVenue, CONTENT_WIDTH_MM);
+  headerVenueLines.forEach((line, idx) => {
+    if (idx > 0) y += 4.6;
+    ctx.fillText(line, mmToPx(MARGIN_MM), mmToPx(y));
+  });
 
   y += 5;
   ctx.strokeStyle = '#E2E8F0';

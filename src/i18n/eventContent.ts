@@ -26,6 +26,9 @@ const EVENT_CONTENT_EN: Record<string, Partial<EventLocaleEntry>> = {
   },
 };
 
+const STANDARD_VENUE_ADDRESS =
+  'Shri Devendra Dham, Opposite Celebration Mall, Udaipur';
+
 const EVENT_CONTENT_HI: Record<string, EventLocaleEntry> = {
   rangotsav: {
     name: 'रंगोत्सव – बचपन के रंग, नए साल के संग!',
@@ -33,8 +36,7 @@ const EVENT_CONTENT_HI: Record<string, EventLocaleEntry> = {
     subtitle: 'ड्राइंग एवं पेंटिंग प्रतियोगिता',
     tagline:
       'आइए, नन्हे हाथों से बड़े सपने सजाएँ और रंगों, रचनात्मकता व कल्पना के संग नए साल का स्वागत करें!',
-    venue:
-      'लाइब्रेरी एवं रीडर्स रूम, श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर।',
+    venue: STANDARD_VENUE_ADDRESS,
   },
   fancy_dress: {
     name: 'नन्हे सितारे, अनोखे अवतार!',
@@ -43,7 +45,7 @@ const EVENT_CONTENT_HI: Record<string, EventLocaleEntry> = {
     tagline: 'नन्हे सितारे, अनोखे अवतार!',
     description:
       'अपने पसंदीदा पात्र, व्यक्तित्व या किसी भी रचनात्मक थीम के रूप में सजें!\n\nप्रतिभागी अपनी चुनी हुई वेशभूषा के अनुसार बोल सकते हैं, अपना परिचय दे सकते हैं या एक छोटा सा अभिनय प्रस्तुत कर सकते हैं।',
-    venue: 'श्री देवेन्द्र धाम, उदयपुर, राजस्थान।',
+    venue: STANDARD_VENUE_ADDRESS,
   },
   one_minute: {
     name: 'वन मिनट परफॉर्मेंस प्रतियोगिता',
@@ -51,7 +53,7 @@ const EVENT_CONTENT_HI: Record<string, EventLocaleEntry> = {
     subtitle:
       'सभी नन्हे सितारों का स्वागत है! केवल एक मिनट में अपनी प्रतिभा, आत्मविश्वास और रचनात्मकता दिखाने के लिए तैयार हो जाइए!',
     tagline: 'चमकने का मंच, प्रभाव छोड़ने का एक मिनट!',
-    venue: 'श्री देवेन्द्र धाम, उदयपुर, राजस्थान',
+    venue: STANDARD_VENUE_ADDRESS,
   },
   smart_baby: {
     name: 'स्मार्ट बेबी फोटो बूथ',
@@ -60,7 +62,7 @@ const EVENT_CONTENT_HI: Record<string, EventLocaleEntry> = {
     tagline: 'हमारी नन्हीं खुशियों का एक प्यारा उत्सव!',
     description:
       'अपने नन्हे-मुन्ने को उनके सबसे प्यारे और मनमोहक रूप में सजाएँ!\n\n1. बच्चे को माँ के साथ मंच पर आमंत्रित किया जाएगा।\n2. कैमरे के सामने मुस्कुराते और पोज़ देते हुए बच्चे की एक प्यारी तस्वीर खींची जाएगी।\n3. यदि बच्चा अभी चल या स्वतंत्र रूप से खड़ा नहीं हो सकता है, तो माँ बच्चे को आराम से गोद में लेकर उस सुंदर तस्वीर के लिए मुस्कुराने में मदद कर सकती हैं।\n4. इस पल को और अधिक आनंदमय बनाने के लिए पृष्ठभूमि में मधुर संगीत बजेगा।\n\nमहत्वपूर्ण सूचना:\nयह एक फोटो-आधारित प्रतियोगिता है। इसमें किसी संवाद, माइक्रोफ़ोन या मंच प्रस्तुति की आवश्यकता नहीं है। बस आइए, मुस्कुराइए और एक खूबसूरत पल को कैमरे में कैद कीजिए!',
-    venue: 'श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर, राजस्थान।',
+    venue: STANDARD_VENUE_ADDRESS,
   },
 };
 
@@ -337,14 +339,23 @@ export function getLocalizedEventDescription(
   );
 }
 
+function normalizeOfficialVenue(rawVenue: string | undefined): string {
+  const trimmed = String(rawVenue || '').trim();
+  if (!trimmed) return STANDARD_VENUE_ADDRESS;
+  if (/devendra\s*dham|देवेन्द्र\s*धाम|देवेंद्र\s*धाम/i.test(trimmed)) {
+    return STANDARD_VENUE_ADDRESS;
+  }
+  return trimmed;
+}
+
 export function getLocalizedEventVenue(
   event: PortalEvent,
   lang: AppLanguage
 ): string {
   if (lang === 'hi') {
-    return EVENT_CONTENT_HI[event.id]?.venue || event.venue;
+    return EVENT_CONTENT_HI[event.id]?.venue || normalizeOfficialVenue(event.venue);
   }
-  return event.venue;
+  return normalizeOfficialVenue(event.venue);
 }
 
 export function getLocalizedCategoryName(

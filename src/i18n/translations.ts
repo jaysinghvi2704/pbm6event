@@ -494,7 +494,7 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   heroStatCategoriesLabel: 'Categories',
   heroStatEventsSuffix: 'Events',
   heroStatVenueLabel: 'Venue',
-  heroStatVenueValue: 'Shri Devendra Dham',
+  heroStatVenueValue: 'Shri Devendra Dham, Opposite Celebration Mall, Udaipur',
   heroImageAlt:
     'Children celebrating and participating in arts, stage performances, and games at Pushp Baal Mela 6.0 in Udaipur',
 
@@ -684,7 +684,7 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   statusPendingReview: 'Pending Review',
 
   footerSummary:
-    'Saturday, 9 January & Sunday, 10 January 2027 · Shri Devendra Dham, Opposite Celebration Mall, Udaipur, Rajasthan',
+    'Saturday, 9 January & Sunday, 10 January 2027 · Shri Devendra Dham, Opposite Celebration Mall, Udaipur',
   footerFindReceipt: 'Find Registration Pass',
   footerAdminLogin: 'Organising Committee Login',
   footerContactHeading: 'Contact & Helpline',
@@ -968,7 +968,7 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   freeEntryTag: 'प्रवेश निःशुल्क',
 
   heroDates: 'शनिवार, 9 जनवरी एवं रविवार, 10 जनवरी 2027',
-  heroLocationShort: 'श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर',
+  heroLocationShort: 'Shri Devendra Dham, Opposite Celebration Mall, Udaipur',
   heroJoyfulTagline: 'रचनात्मकता, मंच प्रतिभा और नन्हे सितारों का आनंदमय नववर्ष उत्सव',
   heroTitle: 'पुष्प बाल मेला 6.0',
   heroDescriptionBeforeVenue:
@@ -983,7 +983,7 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   heroStatCategoriesLabel: 'प्रतियोगिताएँ',
   heroStatEventsSuffix: 'प्रतियोगिताएँ',
   heroStatVenueLabel: 'स्थान',
-  heroStatVenueValue: 'श्री देवेन्द्र धाम',
+  heroStatVenueValue: 'Shri Devendra Dham, Opposite Celebration Mall, Udaipur',
   heroImageAlt:
     'उदयपुर में पुष्प बाल मेला 6.0 में कला, मंच प्रस्तुति और खेलों का आनंद लेते बच्चे',
 
@@ -1175,7 +1175,7 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   statusPendingReview: 'समीक्षा लंबित',
 
   footerSummary:
-    'शनिवार, 9 जनवरी एवं रविवार, 10 जनवरी 2027 · श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर, राजस्थान',
+    'शनिवार, 9 जनवरी एवं रविवार, 10 जनवरी 2027 · Shri Devendra Dham, Opposite Celebration Mall, Udaipur',
   footerFindReceipt: 'पंजीकरण पास खोजें',
   footerAdminLogin: 'आयोजन समिति लॉगिन',
   footerContactHeading: 'संपर्क एवं सहायता',

@@ -29,8 +29,7 @@ import {
   checkEventEligibility,
   EVENT_VENUE_DISPLAY,
   formatEventAgeSummary,
-  formatFullDate,
-  formatReadableDate,
+  formatEventDateWithWeekday,
   formatTime12h,
 } from '../utils/eligibility';
 import {
@@ -42,6 +41,7 @@ import {
   CarnivalBuntingSvg,
   EligibilityConfettiBurst,
   FloatingBalloonsCluster,
+  FreeEntryTag,
 } from './CarnivalDecor';
 import { DobSelector } from './DobSelector';
 import { EventQuickViewModal } from './EventQuickViewModal';
@@ -115,7 +115,8 @@ export function PublicPortal({
               transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
               className="lg:col-span-6 flex flex-col justify-center space-y-4 sm:space-y-5 min-w-0"
             >
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm font-semibold text-slate-700">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:text-sm font-semibold text-slate-700">
+                <FreeEntryTag size="md" />
                 <span className="inline-flex items-center gap-1.5 text-rose-700">
                   <Calendar className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{t.heroDates}</span>
@@ -303,9 +304,12 @@ export function PublicPortal({
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
           <div>
-            <span className="text-xs sm:text-sm font-bold text-teal-700">
-              {t.step01Label}
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs sm:text-sm font-bold text-teal-700">
+                {t.step01Label}
+              </span>
+              <FreeEntryTag size="sm" />
+            </div>
             <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 mt-1 text-balance">
               {t.step01Title}
             </h2>
@@ -406,12 +410,14 @@ export function PublicPortal({
                   </div>
                   <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4 min-w-0">
                     <div className="min-w-0">
-                      <div className="text-xs text-slate-600 mb-1.5 tabular-nums font-medium">
-                        <span>{formatReadableDate(ev.event_date, lang)}</span>
-                        <span aria-hidden="true"> · </span>
-                        <span className={`font-mono font-bold ${theme.eyebrowText}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+                        <span className={`font-mono text-xs font-bold ${theme.eyebrowText}`}>
                           {ev.id_prefix}
                         </span>
+                        <FreeEntryTag size="xs" />
+                      </div>
+                      <div className="text-xs text-slate-700 mb-1.5 font-semibold">
+                        <span>{formatEventDateWithWeekday(ev.event_date, lang)}</span>
                       </div>
                       <h3 className="font-display text-lg sm:text-xl font-bold text-slate-900 leading-snug break-words">
                         {localizedTitle}
@@ -455,9 +461,12 @@ export function PublicPortal({
 
           <div className="grid lg:grid-cols-12 gap-5 sm:gap-8 items-center relative z-20">
             <div className="lg:col-span-5 space-y-2.5 min-w-0">
-              <span className="text-xs sm:text-sm font-bold text-rose-700">
-                {t.step02Label}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs sm:text-sm font-bold text-rose-700">
+                  {t.step02Label}
+                </span>
+                <FreeEntryTag size="xs" />
+              </div>
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight text-balance">
                 {t.step02Title}
               </h2>
@@ -596,7 +605,7 @@ export function PublicPortal({
                               <Calendar className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
                               <span className="min-w-0 break-words">
                                 <span className="font-semibold text-slate-900">{t.dateLabel}</span>{' '}
-                                {formatFullDate(event.event_date, lang)}
+                                {formatEventDateWithWeekday(event.event_date, lang)}
                               </span>
                             </div>
                             <div className="flex items-start gap-2.5 min-w-0">
@@ -624,22 +633,25 @@ export function PublicPortal({
                               <span>{t.registrationClosed}</span>
                             </div>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => setActiveEvent(event)}
-                            className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-[48px] sm:min-h-[44px] py-3 sm:py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer shadow-xs ${
-                              event.registration_open
-                                ? 'bg-rose-600 text-white hover:bg-rose-700'
-                                : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                            }`}
-                          >
-                            <span>
-                              {event.registration_open
-                                ? t.viewDetailsAndRegister
-                                : t.viewEventDetails}
-                            </span>
-                            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          </button>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setActiveEvent(event)}
+                              className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-[48px] sm:min-h-[44px] py-3 sm:py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer shadow-xs ${
+                                event.registration_open
+                                  ? 'bg-rose-600 text-white hover:bg-rose-700'
+                                  : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                              }`}
+                            >
+                              <span>
+                                {event.registration_open
+                                  ? t.viewDetailsAndRegister
+                                  : t.viewEventDetails}
+                              </span>
+                              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            </button>
+                            <FreeEntryTag size="sm" />
+                          </div>
                         </div>
                       </div>
                     </motion.article>

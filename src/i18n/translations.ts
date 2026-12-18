@@ -11,6 +11,7 @@ export interface TranslationDictionary {
   navPublicWebsite: string;
   navOpenMenu: string;
   navCloseMenu: string;
+  freeEntryTag: string;
 
   // Hero
   heroDates: string;
@@ -152,6 +153,13 @@ export interface TranslationDictionary {
   errDobNotEligible: string;
   errEnterDobFirst: string;
   errInvalidMobile: string;
+  errMobileRequired: string;
+  errMobileLettersOrSymbols: string;
+  errMobileFormattingError: string;
+  errMobileLength: string;
+  errMobileStartDigit: string;
+  errMobileFakePattern: string;
+  mobileFieldHint: string;
   errUnexpectedResponse: string;
   errNetworkRegister: string;
   errPdfFailedPrefix: string;
@@ -224,6 +232,9 @@ export interface TranslationDictionary {
   pdfNo: string;
   pdfFooterPrefix: string;
   pdfFooterInstruction: string;
+  mandatoryPassInstruction: string;
+  pdfMandatoryPassHeading: string;
+  pdfPassBadge: string;
 
   // Admin Portal
   adminLoginTitle: string;
@@ -439,6 +450,19 @@ export interface TranslationDictionary {
   adminEditRuleTooltip: string;
   adminDeleteRuleTooltip: string;
   adminOptionalTag: string;
+  adminAgeMismatchTitle: string;
+  adminAgeMismatchDesc: string;
+  adminDeletedPrefix: string;
+  adminParticipantCleanupSuffix: string;
+  adminApprovedPrefix: string;
+  adminRejectedPrefix: string;
+  adminBulkCleanedBefore: string;
+  adminBulkCleanedMiddle: string;
+  adminBulkCleanedAfter: string;
+  adminDeleteFailed: string;
+  adminReviewUpdateFailed: string;
+  adminBulkCleanupFailed: string;
+  adminNetworkActionError: string;
 }
 
 export const EN_TRANSLATIONS: TranslationDictionary = {
@@ -447,13 +471,14 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   langHindi: 'हिन्दी',
   navEvents: 'Events',
   navEligibility: 'Eligibility',
-  navFindReceipt: 'Find Receipt',
+  navFindReceipt: 'Find Registration Pass',
   navAdminConsole: 'Organising Committee Console',
   navPublicWebsite: 'Public Website',
   navOpenMenu: 'Open navigation menu',
   navCloseMenu: 'Close navigation menu',
+  freeEntryTag: 'FREE ENTRY',
 
-  heroDates: '9 & 10 January 2027',
+  heroDates: 'Saturday, 9 January & Sunday, 10 January 2027',
   heroLocationShort: 'Shri Devendra Dham, Opposite Celebration Mall, Udaipur',
   heroJoyfulTagline: 'A Joyful New Year Children’s Carnival of Art, Stage & Smiles',
   heroTitle: 'Pushp Baal Mela 6.0',
@@ -463,9 +488,9 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
     'Explore all four carnival competitions below and enter your child’s date of birth to discover eligible events and register online.',
   heroPrimaryCta: 'Check DOB Eligibility',
   heroExploreEventsCta: 'Explore 4 Events',
-  heroSecondaryCta: 'Find Receipt',
+  heroSecondaryCta: 'Find Registration Pass',
   heroStatDatesLabel: 'Event Dates',
-  heroStatDatesValue: '9–10 Jan 2027',
+  heroStatDatesValue: 'Sat 9 & Sun 10 Jan 2027',
   heroStatCategoriesLabel: 'Categories',
   heroStatEventsSuffix: 'Events',
   heroStatVenueLabel: 'Venue',
@@ -493,7 +518,7 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   organisingCommitteeLogin: 'Organising Committee Login',
   regConfirmedBanner: 'Registration Confirmed:',
   regConfirmedBannerHint:
-    'Download your receipt anytime using Find Existing Receipt.',
+    'Download your Registration Pass anytime using Find Registration Pass.',
 
   step01Label: 'Step 01 · Four Event Categories',
   step01Title: 'Explore Mela Events',
@@ -516,7 +541,7 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   dobSearchYearPlaceholder: 'Search year...',
   dobNoYearFound: 'No matching year',
   dobValidPrompt: 'Please select a valid date of birth.',
-  calculatedAgeLabel: 'Age on 9 Jan 2027:',
+  calculatedAgeLabel: 'Age on Saturday, 9 Jan 2027:',
   eligibleForPrefix: 'Eligible for',
   eligibleStarPrefix: 'Your little star is eligible for',
   eligibleStarSuffix: '!',
@@ -572,12 +597,12 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   regDobLabel: 'Date of Birth',
   regParentGuardianLabel: 'Parent / Guardian',
   regScheduleLabel: 'Schedule',
-  downloadPdfReceipt: 'Download PDF Receipt',
-  preparingPdf: 'Preparing PDF...',
+  downloadPdfReceipt: 'Download Registration Pass (PDF)',
+  preparingPdf: 'Preparing Registration Pass...',
   regFreeBannerFree: 'Registration Fee: FREE',
   regFreeBannerDetailsPrefix:
-    'Limited seats (First Come, First Served) · No on-the-spot registration · Bring your',
-  regFreeBannerDetailsSuffix: 'code on competition day',
+    'Limited seats (First Come, First Served) · No on-the-spot registration · Carry your Registration Pass (ID:',
+  regFreeBannerDetailsSuffix: ') on event day',
   seatsRemainingText: 'seats remaining',
   regAgeCategoriesHeading: 'Age Categories & DOB Cutoffs',
   regFormHeading: 'Participant Registration Form',
@@ -587,7 +612,7 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   regParentNameLabel: 'Parent / Guardian Name',
   regParentNamePlaceholder: 'Parent or guardian full name',
   regParentPhoneLabel: 'Parent Mobile Number',
-  regParentPhonePlaceholder: '10-digit mobile number',
+  regParentPhonePlaceholder: '10-digit Indian mobile (starts with 6–9)',
   regAddressLabel: 'Address / Locality',
   regAddressPlaceholder: 'Area, Udaipur',
   cancelBtn: 'Cancel',
@@ -603,15 +628,28 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   errDobNotEligible: 'Child date of birth is not eligible for this event.',
   errEnterDobFirst:
     'Please enter the child’s date of birth to verify eligibility.',
-  errInvalidMobile: 'Please enter a valid 10-digit mobile number.',
+  errInvalidMobile:
+    'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.',
+  errMobileRequired: 'Please enter the parent mobile number.',
+  errMobileLettersOrSymbols:
+    'Mobile number must contain digits only (letters or special symbols are not allowed).',
+  errMobileFormattingError:
+    'Enter 10 digits continuously without spaces or hyphens (e.g., 9829012345).',
+  errMobileLength:
+    'Mobile number must be exactly 10 digits (or +91 followed by 10 digits).',
+  errMobileStartDigit:
+    'Invalid Indian mobile number. It must start with 6, 7, 8, or 9.',
+  errMobileFakePattern:
+    'Please enter a genuine parent mobile number (repeated or sequential placeholder numbers are not accepted).',
+  mobileFieldHint: 'Enter 10 digits without spaces (starting with 6, 7, 8, or 9).',
   errUnexpectedResponse:
     'Server returned an unexpected response. Please try again.',
   errNetworkRegister:
     'Network error while submitting registration. Please try again.',
-  errPdfFailedPrefix: 'Registration succeeded, but PDF download failed:',
+  errPdfFailedPrefix: 'Registration succeeded, but Registration Pass PDF download failed:',
 
   ageInvalidDate: 'Invalid date',
-  ageBeforeEventError: 'Date of birth must be earlier than 9 January 2027.',
+  ageBeforeEventError: 'Date of birth must be earlier than Saturday, 9 January 2027.',
   ageExceeds21Error:
     'Participant age exceeds 21 years for Pushp Baal Mela 6.0 children events.',
   ageEnterValidDob: 'Please enter a valid date of birth.',
@@ -624,16 +662,16 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   ageMonthSingular: 'month',
   ageMonthPlural: 'months',
 
-  lookupTitle: 'Find & Download Receipt',
+  lookupTitle: 'Find & Download Registration Pass',
   lookupCloseAria: 'Close modal',
   lookupDescription:
-    'Enter your event-specific Registration ID and the parent mobile number used during registration to download your PDF receipt.',
+    'Enter your event-specific Registration ID and the parent mobile number used during registration to download your PDF Registration Pass.',
   lookupRegIdLabel: 'Registration ID',
   lookupRegIdPlaceholder: 'Enter your Registration ID',
   lookupPhoneLabel: 'Parent Mobile Number',
-  lookupPhonePlaceholder: '10-digit mobile number',
+  lookupPhonePlaceholder: '10-digit Indian mobile number',
   lookupSearching: 'Searching...',
-  lookupSubmit: 'Retrieve Registration',
+  lookupSubmit: 'Find Registration Pass',
   lookupUnexpectedError: 'Lookup service returned an unexpected response.',
   lookupNotFoundError: 'Registration not found.',
   lookupNetworkError:
@@ -646,17 +684,17 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   statusPendingReview: 'Pending Review',
 
   footerSummary:
-    '9 & 10 January 2027 · Shri Devendra Dham, Opposite Celebration Mall, Udaipur, Rajasthan',
-  footerFindReceipt: 'Find Receipt',
+    'Saturday, 9 January & Sunday, 10 January 2027 · Shri Devendra Dham, Opposite Celebration Mall, Udaipur, Rajasthan',
+  footerFindReceipt: 'Find Registration Pass',
   footerAdminLogin: 'Organising Committee Login',
   footerContactHeading: 'Contact & Helpline',
   footerQuickLinksHeading: 'Portal Links',
   footerEventScheduleHeading: 'Dates & Venue',
-  footerFreeEntryNote: 'Free Online Registration · No On-the-Spot Entries',
+  footerFreeEntryNote: 'Free Entry · Free Online Registration · No On-the-Spot Entries',
 
-  pdfSubtitle: 'Official Participant Registration Receipt',
+  pdfSubtitle: 'Official Participant Registration Pass',
   pdfUniqueIdLabel: 'UNIQUE REGISTRATION ID',
-  pdfStatusLabel: 'STATUS',
+  pdfStatusLabel: 'PASS STATUS',
   pdfEventDetailsHeading: 'Event Details',
   pdfEventNameLabel: 'Event Name',
   pdfAgeCategoryLabel: 'Age Category',
@@ -667,7 +705,7 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   pdfParticipantHeading: 'Participant & Guardian Details',
   pdfParticipantNameLabel: 'Participant Name',
   pdfDobLabel: 'Date of Birth',
-  pdfAgeOnEventLabel: 'Age on 9 Jan 2027',
+  pdfAgeOnEventLabel: 'Age on Saturday, 9 Jan 2027',
   pdfParentLabel: 'Parent / Guardian',
   pdfMobileLabel: 'Mobile Number',
   pdfAddressLabel: 'Address / Locality',
@@ -676,7 +714,11 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   pdfYes: 'Yes',
   pdfNo: 'No',
   pdfFooterPrefix: 'Registered on',
-  pdfFooterInstruction: 'Please bring this receipt to the registration desk.',
+  pdfFooterInstruction: 'Carry this Registration Pass on event day.',
+  mandatoryPassInstruction:
+    'Participants must carry their Registration Pass with them on the day of the event.',
+  pdfMandatoryPassHeading: 'IMPORTANT ENTRY INSTRUCTION',
+  pdfPassBadge: 'REGISTRATION PASS',
 
   adminLoginTitle: 'Administrator Login',
   adminLoginSubtitle:
@@ -876,8 +918,8 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   adminFieldTypeSelect: 'Dropdown Select',
   adminFieldTypeNumber: 'Number',
   adminFieldTypeCheckbox: 'Checkbox Confirmation',
-  adminDay1Option: 'Day 1 – 9 January 2027',
-  adminDay2Option: 'Day 2 – 10 January 2027',
+  adminDay1Option: 'Day 1 – Saturday, 9 January 2027',
+  adminDay2Option: 'Day 2 – Sunday, 10 January 2027',
   adminPublicVisitorsSee: 'Public visitors currently see:',
   adminKeyLabel: 'Key:',
   adminTypeLabel: 'Type:',
@@ -888,7 +930,7 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   adminMobileShort: 'Mobile:',
   adminParentShort: 'Parent:',
   adminEventShort: 'Event:',
-  adminDownloadPdfTooltip: 'Download PDF Receipt',
+  adminDownloadPdfTooltip: 'Download Registration Pass (PDF)',
   adminDeleteRegTooltip: 'Delete Registration',
   adminEditEventTooltip: 'Edit Event Details',
   adminMoveRuleUpTooltip: 'Move rule up',
@@ -896,6 +938,20 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   adminEditRuleTooltip: 'Edit rule',
   adminDeleteRuleTooltip: 'Delete rule',
   adminOptionalTag: '(optional)',
+  adminAgeMismatchTitle: 'Administrator Review Needed: One Minute Age Label vs DOB Range',
+  adminAgeMismatchDesc:
+    'One Minute Performance Competition uses DOB range 10 Jan 2019 – 9 Jan 2021 (ages ~6–8 years on Sat, 9 Jan 2027) while its category label currently reads "5 to 8 Years" to prevent overlap with Fancy Dress (10 Jan 2021 – 9 Jan 2024). Confirm or update the category label/range below if required.',
+  adminDeletedPrefix: 'Deleted',
+  adminParticipantCleanupSuffix: 'and removed unreferenced participant record.',
+  adminApprovedPrefix: 'Approved flagged registration',
+  adminRejectedPrefix: 'Cancelled flagged registration',
+  adminBulkCleanedBefore: 'Removed',
+  adminBulkCleanedMiddle: 'registration(s) and cleaned up',
+  adminBulkCleanedAfter: 'unreferenced participant record(s).',
+  adminDeleteFailed: 'Failed to delete registration.',
+  adminReviewUpdateFailed: 'Failed to update review status.',
+  adminBulkCleanupFailed: 'Bulk cleanup failed.',
+  adminNetworkActionError: 'Network error while completing admin action.',
 };
 
 export const HI_TRANSLATIONS: TranslationDictionary = {
@@ -904,13 +960,14 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   langHindi: 'हिन्दी',
   navEvents: 'प्रतियोगिताएँ',
   navEligibility: 'पात्रता जांच',
-  navFindReceipt: 'रसीद खोजें',
+  navFindReceipt: 'पंजीकरण पास खोजें',
   navAdminConsole: 'आयोजन समिति कंसोल',
   navPublicWebsite: 'मुख्य वेबसाइट',
   navOpenMenu: 'नेविगेशन मेनू खोलें',
   navCloseMenu: 'नेविगेशन मेनू बंद करें',
+  freeEntryTag: 'प्रवेश निःशुल्क',
 
-  heroDates: '9 एवं 10 जनवरी 2027',
+  heroDates: 'शनिवार, 9 जनवरी एवं रविवार, 10 जनवरी 2027',
   heroLocationShort: 'श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर',
   heroJoyfulTagline: 'रचनात्मकता, मंच प्रतिभा और नन्हे सितारों का आनंदमय नववर्ष उत्सव',
   heroTitle: 'पुष्प बाल मेला 6.0',
@@ -920,9 +977,9 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
     'नीचे दी गई चारों प्रतियोगिताओं की जानकारी देखें और अपने बच्चे की जन्म तिथि चुनकर पात्रता जांचें एवं ऑनलाइन पंजीकरण करें।',
   heroPrimaryCta: 'जन्मतिथि पात्रता जांचें',
   heroExploreEventsCta: '4 प्रतियोगिताएँ देखें',
-  heroSecondaryCta: 'रसीद खोजें',
+  heroSecondaryCta: 'पंजीकरण पास खोजें',
   heroStatDatesLabel: 'कार्यक्रम तिथियाँ',
-  heroStatDatesValue: '9–10 जन 2027',
+  heroStatDatesValue: 'शनि 9 व रवि 10 जन 2027',
   heroStatCategoriesLabel: 'प्रतियोगिताएँ',
   heroStatEventsSuffix: 'प्रतियोगिताएँ',
   heroStatVenueLabel: 'स्थान',
@@ -930,27 +987,27 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   heroImageAlt:
     'उदयपुर में पुष्प बाल मेला 6.0 में कला, मंच प्रस्तुति और खेलों का आनंद लेते बच्चे',
 
-  apiFailedTitle: 'बैकएंड एपीआई कनेक्शन विफल',
+  apiFailedTitle: 'बैकएंड सेवा कनेक्शन विफल',
   dbPendingTitle: 'डेटाबेस कनेक्शन लंबित है',
   dbAwaitingTablesTitle: 'डेटाबेस तालिकाएँ सत्यापन की प्रतीक्षा में',
   dbErrorTitle: 'डेटाबेस कनेक्शन त्रुटि',
-  apiFailedDefaultMsg: 'बैकएंड एपीआई से संपर्क नहीं हो सका।',
+  apiFailedDefaultMsg: 'बैकएंड सेवा से संपर्क नहीं हो सका।',
   dbPendingDefaultMsg:
-    'प्रतियोगिताओं को प्रकाशित करने और लाइव पंजीकरण स्वीकार करने के लिए पर्यावरण चर (environment variables) में अपने मौजूदा Supabase प्रोजेक्ट विवरण जोड़ें।',
+    'प्रतियोगिताओं को प्रकाशित करने और लाइव पंजीकरण स्वीकार करने के लिए सर्वर में अपने मौजूदा डेटाबेस विवरण जोड़ें।',
   missingTablesPrefix: 'अनुपलब्ध तालिकाएँ:',
   dbQueryErrorDefault: 'डेटाबेस से प्रतियोगिताएँ लोड नहीं हो सकीं।',
   retryConnection: 'पुनः प्रयास करें',
-  openAdminSetup: 'एडमिन सेटअप खोलें',
+  openAdminSetup: 'प्रबंधक सेटअप खोलें',
   unableToLoadEvents: 'प्रतियोगिताएँ लोड नहीं हो सकीं',
   dbCredsRequired: 'डेटाबेस विवरण आवश्यक हैं',
   noEventsPublished: 'अभी कोई प्रतियोगिता प्रकाशित नहीं हुई है',
   dbCredsInstructions:
-    'सर्वर पर्यावरण चर में SUPABASE_URL, SUPABASE_ANON_KEY, और SUPABASE_SERVICE_ROLE_KEY (या SUPABASE_SECRET_KEY) सेट करें।',
+    'सर्वर सेटिंग्स में SUPABASE_URL, SUPABASE_ANON_KEY और SUPABASE_SERVICE_ROLE_KEY (या SUPABASE_SECRET_KEY) निर्धारित करें।',
   noEventsDatabase: 'डेटाबेस में वर्तमान में कोई प्रतियोगिता उपलब्ध नहीं है।',
   organisingCommitteeLogin: 'आयोजन समिति लॉगिन',
   regConfirmedBanner: 'पंजीकरण की पुष्टि हो गई:',
   regConfirmedBannerHint:
-    'आप "रसीद खोजें" विकल्प से कभी भी अपनी रसीद डाउनलोड कर सकते हैं।',
+    'आप "पंजीकरण पास खोजें" विकल्प से कभी भी अपना पंजीकरण पास डाउनलोड कर सकते हैं।',
 
   step01Label: 'चरण 01 · चार प्रतियोगिता श्रेणियाँ',
   step01Title: 'मेले की प्रतियोगिताएँ देखें',
@@ -974,7 +1031,7 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   dobSearchYearPlaceholder: 'वर्ष खोजें...',
   dobNoYearFound: 'कोई वर्ष नहीं मिला',
   dobValidPrompt: 'कृपया सही जन्मतिथि चुनें।',
-  calculatedAgeLabel: '9 जनवरी 2027 को आयु:',
+  calculatedAgeLabel: 'शनिवार, 9 जनवरी 2027 को आयु:',
   eligibleForPrefix: 'पात्रता:',
   eligibleStarPrefix: 'आपका नन्हा सितारा',
   eligibleStarSuffix: 'के लिए पात्र है!',
@@ -1030,12 +1087,12 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   regDobLabel: 'जन्म तिथि',
   regParentGuardianLabel: 'अभिभावक / माता-पिता',
   regScheduleLabel: 'तिथि एवं समय',
-  downloadPdfReceipt: 'पीडीएफ रसीद डाउनलोड करें',
-  preparingPdf: 'पीडीएफ तैयार हो रहा है...',
+  downloadPdfReceipt: 'पंजीकरण पास डाउनलोड करें (पीडीएफ)',
+  preparingPdf: 'पंजीकरण पास तैयार हो रहा है...',
   regFreeBannerFree: 'पंजीकरण शुल्क: बिल्कुल निःशुल्क',
   regFreeBannerDetailsPrefix:
-    'सीमित स्थान (पहले आओ, पहले पाओ के आधार पर) · मौके पर कोई पंजीकरण नहीं होगा · प्रतियोगिता के दिन अपना',
-  regFreeBannerDetailsSuffix: 'कोड साथ लाएँ',
+    'सीमित स्थान (पहले आओ, पहले पाओ के आधार पर) · मौके पर कोई पंजीकरण नहीं होगा · कार्यक्रम के दिन अपना पंजीकरण पास (आईडी:',
+  regFreeBannerDetailsSuffix: ') अवश्य साथ लाएँ',
   seatsRemainingText: 'सीटें शेष',
   regAgeCategoriesHeading: 'आयु वर्ग एवं जन्म तिथि सीमाएँ',
   regFormHeading: 'प्रतिभागी पंजीकरण फॉर्म',
@@ -1045,7 +1102,7 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   regParentNameLabel: 'माता-पिता / अभिभावक का नाम',
   regParentNamePlaceholder: 'माता-पिता या अभिभावक का पूरा नाम',
   regParentPhoneLabel: 'अभिभावक मोबाइल नंबर',
-  regParentPhonePlaceholder: '10 अंकों का मोबाइल नंबर',
+  regParentPhonePlaceholder: '10 अंकों का भारतीय मोबाइल (6–9 से शुरू)',
   regAddressLabel: 'पता / क्षेत्र',
   regAddressPlaceholder: 'क्षेत्र, उदयपुर',
   cancelBtn: 'रद्द करें',
@@ -1062,15 +1119,28 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
     'बच्चे की जन्म तिथि इस प्रतियोगिता के लिए पात्र नहीं है।',
   errEnterDobFirst:
     'पात्रता सत्यापित करने के लिए कृपया बच्चे की जन्म तिथि दर्ज करें।',
-  errInvalidMobile: 'कृपया 10 अंकों का वैध मोबाइल नंबर दर्ज करें।',
+  errInvalidMobile:
+    'कृपया 6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का वैध भारतीय मोबाइल नंबर दर्ज करें।',
+  errMobileRequired: 'कृपया अभिभावक का मोबाइल नंबर दर्ज करें।',
+  errMobileLettersOrSymbols:
+    'मोबाइल नंबर में केवल अंक दर्ज करें (अक्षर या विशेष चिह्न मान्य नहीं हैं)।',
+  errMobileFormattingError:
+    'कृपया बीच में बिना स्पेस या हाइफ़न के लगातार 10 अंक दर्ज करें (जैसे 9829012345)।',
+  errMobileLength:
+    'मोबाइल नंबर ठीक 10 अंकों का (या +91 के बाद 10 अंकों का) होना चाहिए।',
+  errMobileStartDigit:
+    'अमान्य भारतीय मोबाइल नंबर। यह 6, 7, 8 या 9 से शुरू होना चाहिए।',
+  errMobileFakePattern:
+    'कृपया अभिभावक का वास्तविक मोबाइल नंबर दर्ज करें (एक जैसे या क्रमिक नकली अंक मान्य नहीं हैं)।',
+  mobileFieldHint: 'बिना स्पेस के 10 अंक दर्ज करें (6, 7, 8 या 9 से शुरू)।',
   errUnexpectedResponse:
     'सर्वर से अप्रत्याशित प्रतिक्रिया प्राप्त हुई। कृपया पुनः प्रयास करें।',
   errNetworkRegister:
     'पंजीकरण जमा करते समय नेटवर्क त्रुटि हुई। कृपया पुनः प्रयास करें।',
-  errPdfFailedPrefix: 'पंजीकरण सफल रहा, लेकिन पीडीएफ डाउनलोड विफल रहा:',
+  errPdfFailedPrefix: 'पंजीकरण सफल रहा, लेकिन पंजीकरण पास पीडीएफ डाउनलोड विफल रहा:',
 
   ageInvalidDate: 'अमान्य तिथि',
-  ageBeforeEventError: 'जन्म तिथि 9 जनवरी 2027 से पहले की होनी चाहिए।',
+  ageBeforeEventError: 'जन्म तिथि शनिवार, 9 जनवरी 2027 से पहले की होनी चाहिए।',
   ageExceeds21Error:
     'पुष्प बाल मेला 6.0 की बाल प्रतियोगिताओं के लिए प्रतिभागी की आयु 21 वर्ष से अधिक है।',
   ageEnterValidDob: 'कृपया वैध जन्म तिथि दर्ज करें।',
@@ -1083,16 +1153,16 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   ageMonthSingular: 'माह',
   ageMonthPlural: 'माह',
 
-  lookupTitle: 'रसीद खोजें एवं डाउनलोड करें',
+  lookupTitle: 'पंजीकरण पास खोजें एवं डाउनलोड करें',
   lookupCloseAria: 'विंडो बंद करें',
   lookupDescription:
-    'अपनी पीडीएफ रसीद डाउनलोड करने के लिए अपनी प्रतियोगिता-विशिष्ट पंजीकरण आईडी और पंजीकरण के समय दिया गया अभिभावक मोबाइल नंबर दर्ज करें।',
+    'अपना पीडीएफ पंजीकरण पास डाउनलोड करने के लिए अपनी प्रतियोगिता-विशिष्ट पंजीकरण आईडी और पंजीकरण के समय दिया गया अभिभावक मोबाइल नंबर दर्ज करें।',
   lookupRegIdLabel: 'पंजीकरण आईडी',
   lookupRegIdPlaceholder: 'अपनी पंजीकरण आईडी दर्ज करें',
   lookupPhoneLabel: 'अभिभावक मोबाइल नंबर',
-  lookupPhonePlaceholder: '10 अंकों का मोबाइल नंबर',
+  lookupPhonePlaceholder: '10 अंकों का भारतीय मोबाइल नंबर',
   lookupSearching: 'खोजा जा रहा है...',
-  lookupSubmit: 'पंजीकरण खोजें',
+  lookupSubmit: 'पंजीकरण पास खोजें',
   lookupUnexpectedError: 'खोज सेवा से अप्रत्याशित प्रतिक्रिया प्राप्त हुई।',
   lookupNotFoundError: 'पंजीकरण नहीं मिला।',
   lookupNetworkError:
@@ -1100,22 +1170,22 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
 
   statusRegistered: 'पंजीकृत',
   statusConfirmed: 'पुष्ट',
-  statusCheckedIn: 'चेक-इन पूर्ण',
+  statusCheckedIn: 'प्रवेश पूर्ण',
   statusCancelled: 'रद्द',
   statusPendingReview: 'समीक्षा लंबित',
 
   footerSummary:
-    '9 एवं 10 जनवरी 2027 · श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर, राजस्थान',
-  footerFindReceipt: 'रसीद खोजें',
+    'शनिवार, 9 जनवरी एवं रविवार, 10 जनवरी 2027 · श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर, राजस्थान',
+  footerFindReceipt: 'पंजीकरण पास खोजें',
   footerAdminLogin: 'आयोजन समिति लॉगिन',
   footerContactHeading: 'संपर्क एवं सहायता',
   footerQuickLinksHeading: 'पोर्टल लिंक',
   footerEventScheduleHeading: 'तिथि एवं स्थान',
-  footerFreeEntryNote: 'निःशुल्क ऑनलाइन पंजीकरण · मौके पर कोई प्रवेश नहीं',
+  footerFreeEntryNote: 'प्रवेश निःशुल्क · निःशुल्क ऑनलाइन पंजीकरण · मौके पर कोई प्रवेश नहीं',
 
-  pdfSubtitle: 'आधिकारिक प्रतिभागी पंजीकरण रसीद',
+  pdfSubtitle: 'आधिकारिक प्रतिभागी पंजीकरण पास',
   pdfUniqueIdLabel: 'विशिष्ट पंजीकरण आईडी',
-  pdfStatusLabel: 'स्थिति',
+  pdfStatusLabel: 'पास स्थिति',
   pdfEventDetailsHeading: 'प्रतियोगिता विवरण',
   pdfEventNameLabel: 'प्रतियोगिता का नाम',
   pdfAgeCategoryLabel: 'आयु वर्ग',
@@ -1126,7 +1196,7 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   pdfParticipantHeading: 'प्रतिभागी एवं अभिभावक विवरण',
   pdfParticipantNameLabel: 'प्रतिभागी का नाम',
   pdfDobLabel: 'जन्म तिथि',
-  pdfAgeOnEventLabel: '9 जनवरी 2027 को आयु',
+  pdfAgeOnEventLabel: 'शनिवार, 9 जनवरी 2027 को आयु',
   pdfParentLabel: 'माता-पिता / अभिभावक',
   pdfMobileLabel: 'मोबाइल नंबर',
   pdfAddressLabel: 'पता / क्षेत्र',
@@ -1135,7 +1205,11 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   pdfYes: 'हाँ',
   pdfNo: 'नहीं',
   pdfFooterPrefix: 'पंजीकरण तिथि:',
-  pdfFooterInstruction: 'कृपया प्रतियोगिता के दिन पंजीकरण डेस्क पर यह रसीद साथ लाएँ।',
+  pdfFooterInstruction: 'कार्यक्रम के दिन यह पंजीकरण पास साथ लाएँ।',
+  mandatoryPassInstruction:
+    'प्रतिभागियों को कार्यक्रम के दिन अपना पंजीकरण पास साथ लाना अनिवार्य है।',
+  pdfMandatoryPassHeading: 'महत्वपूर्ण प्रवेश निर्देश',
+  pdfPassBadge: 'पंजीकरण पास',
 
   adminLoginTitle: 'प्रशासक लॉगिन',
   adminLoginSubtitle:
@@ -1329,13 +1403,13 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   adminOpenWord: 'खुले',
   adminClosedWord: 'बंद',
   adminViewAllRegistrations: 'सभी पंजीकरण देखें',
-  adminFieldTypeText: 'संक्षिप्त उत्तर (Text)',
-  adminFieldTypeTextarea: 'विस्तृत उत्तर (Textarea)',
-  adminFieldTypeSelect: 'ड्रॉपडाउन विकल्प (Select)',
-  adminFieldTypeNumber: 'संख्या (Number)',
-  adminFieldTypeCheckbox: 'चेकबॉक्स पुष्टि (Checkbox)',
-  adminDay1Option: 'दिन 1 – 9 जनवरी 2027',
-  adminDay2Option: 'दिन 2 – 10 जनवरी 2027',
+  adminFieldTypeText: 'संक्षिप्त उत्तर',
+  adminFieldTypeTextarea: 'विस्तृत उत्तर',
+  adminFieldTypeSelect: 'ड्रॉपडाउन विकल्प',
+  adminFieldTypeNumber: 'संख्या',
+  adminFieldTypeCheckbox: 'चेकबॉक्स पुष्टि',
+  adminDay1Option: 'दिन 1 – शनिवार, 9 जनवरी 2027',
+  adminDay2Option: 'दिन 2 – रविवार, 10 जनवरी 2027',
   adminPublicVisitorsSee: 'सार्वजनिक आगंतुकों को अभी यह दिखाई देता है:',
   adminKeyLabel: 'कुंजी:',
   adminTypeLabel: 'प्रकार:',
@@ -1346,7 +1420,7 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   adminMobileShort: 'मोबाइल:',
   adminParentShort: 'अभिभावक:',
   adminEventShort: 'प्रतियोगिता:',
-  adminDownloadPdfTooltip: 'पीडीएफ रसीद डाउनलोड करें',
+  adminDownloadPdfTooltip: 'पंजीकरण पास डाउनलोड करें (पीडीएफ)',
   adminDeleteRegTooltip: 'पंजीकरण हटाएँ',
   adminEditEventTooltip: 'प्रतियोगिता विवरण संपादित करें',
   adminMoveRuleUpTooltip: 'नियम ऊपर ले जाएँ',
@@ -1354,11 +1428,27 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   adminEditRuleTooltip: 'नियम संपादित करें',
   adminDeleteRuleTooltip: 'नियम हटाएँ',
   adminOptionalTag: '(वैकल्पिक)',
+  adminAgeMismatchTitle: 'प्रशासक समीक्षा आवश्यक: वन मिनट आयु वर्ग नाम बनाम जन्म तिथि सीमा',
+  adminAgeMismatchDesc:
+    'वन मिनट परफॉर्मेंस प्रतियोगिता की जन्म तिथि सीमा 10 जन 2019 – 9 जन 2021 (शनिवार, 9 जन 2027 को लगभग 6–8 वर्ष) है, जबकि फैंसी ड्रेस (10 जन 2021 – 9 जन 2024) से टकराव रोकने के कारण वर्ग नाम अभी "5 से 8 वर्ष" लिखा है। आवश्यकतानुसार नीचे से समीक्षा या सुधार करें।',
+  adminDeletedPrefix: 'हटाया गया:',
+  adminParticipantCleanupSuffix: 'तथा असंबद्ध प्रतिभागी रिकॉर्ड भी साफ़ किया गया।',
+  adminApprovedPrefix: 'चिह्नित पंजीकरण स्वीकृत किया गया:',
+  adminRejectedPrefix: 'चिह्नित पंजीकरण रद्द किया गया:',
+  adminBulkCleanedBefore: 'हटाए गए पंजीकरण:',
+  adminBulkCleanedMiddle: 'तथा साफ़ किए गए असंबद्ध प्रतिभागी रिकॉर्ड:',
+  adminBulkCleanedAfter: '।',
+  adminDeleteFailed: 'पंजीकरण हटाने में विफल।',
+  adminReviewUpdateFailed: 'समीक्षा स्थिति अपडेट करने में विफल।',
+  adminBulkCleanupFailed: 'सामूहिक सफाई विफल रही।',
+  adminNetworkActionError: 'प्रशासकीय कार्य करते समय नेटवर्क त्रुटि हुई।',
 };
 
 const EXACT_SERVER_MESSAGES_HI: Record<string, string> = {
   'Participant already registered. Each participant can register for only one event in Pushp Baal Mela 6.0.':
     'यह प्रतिभागी पहले से पंजीकृत है। पुष्प बाल मेला 6.0 में प्रत्येक प्रतिभागी केवल एक ही प्रतियोगिता के लिए पंजीकरण कर सकता है।',
+  'This participant is already registered for Pushp Baal Mela 6.0. Each child is permitted to participate in only one event.':
+    'यह प्रतिभागी पुष्प बाल मेला 6.0 में पहले से पंजीकृत है। प्रत्येक बच्चा केवल एक ही प्रतियोगिता में भाग ले सकता है।',
   'Your registration requires verification. Please contact the organising committee.':
     'आपके पंजीकरण के सत्यापन की आवश्यकता है। कृपया आयोजन समिति से संपर्क करें।',
   'Registrations for this event are currently closed.':
@@ -1366,17 +1456,50 @@ const EXACT_SERVER_MESSAGES_HI: Record<string, string> = {
   'All seats for this event have been filled (First Come, First Served).':
     'इस प्रतियोगिता के सभी स्थान भर चुके हैं (पहले आओ, पहले पाओ)।',
   'Selected event was not found.': 'चयनित प्रतियोगिता नहीं मिली।',
+  'Selected event does not exist.': 'चयनित प्रतियोगिता उपलब्ध नहीं है।',
+  'Invalid event selected.': 'अमान्य प्रतियोगिता चयनित की गई है।',
   'Event not found.': 'प्रतियोगिता नहीं मिली।',
   'No registration matched that Registration Code and Mobile Number.':
-    'उस पंजीकरण कोड और मोबाइल नंबर से कोई पंजीकरण नहीं मिला।',
+    'उस पंजीकरण आईडी और मोबाइल नंबर से कोई पंजीकरण नहीं मिला।',
+  'No registration found with that ID and mobile number.':
+    'उस पंजीकरण आईडी और मोबाइल नंबर से कोई पंजीकरण नहीं मिला।',
+  'Participant record not found.': 'प्रतिभागी का रिकॉर्ड नहीं मिला।',
+  'Registration not found.': 'पंजीकरण नहीं मिला।',
   'Registration Code and Mobile Number are required.':
-    'पंजीकरण कोड और मोबाइल नंबर आवश्यक हैं।',
+    'पंजीकरण आईडी और मोबाइल नंबर आवश्यक हैं।',
+  'Please enter both a valid Registration ID and parent mobile number.':
+    'कृपया मान्य पंजीकरण आईडी और अभिभावक का मोबाइल नंबर दोनों दर्ज करें।',
+  'Please enter the child’s full name.': 'कृपया बच्चे का पूरा नाम दर्ज करें।',
+  'Please provide a valid date of birth.': 'कृपया मान्य जन्म तिथि दर्ज करें।',
+  'Invalid date of birth.': 'अमान्य जन्म तिथि।',
+  'Invalid child date of birth.': 'बच्चे की जन्म तिथि अमान्य है।',
+  'Please enter the parent or guardian’s full name.':
+    'कृपया माता-पिता या अभिभावक का पूरा नाम दर्ज करें।',
   'Participant name, date of birth, parent name, and mobile number are required.':
     'प्रतिभागी का नाम, जन्म तिथि, अभिभावक का नाम और मोबाइल नंबर आवश्यक हैं।',
   'Please enter a valid mobile number (at least 10 digits).':
-    'कृपया कम से कम 10 अंकों का वैध मोबाइल नंबर दर्ज करें।',
+    HI_TRANSLATIONS.errInvalidMobile,
+  'Please enter a valid 10-digit mobile number.': HI_TRANSLATIONS.errInvalidMobile,
+  'Please enter a valid 10-digit parent mobile number.': HI_TRANSLATIONS.errInvalidMobile,
+  'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.':
+    HI_TRANSLATIONS.errInvalidMobile,
+  [EN_TRANSLATIONS.errMobileRequired]: HI_TRANSLATIONS.errMobileRequired,
+  [EN_TRANSLATIONS.errMobileLettersOrSymbols]:
+    HI_TRANSLATIONS.errMobileLettersOrSymbols,
+  [EN_TRANSLATIONS.errMobileFormattingError]:
+    HI_TRANSLATIONS.errMobileFormattingError,
+  [EN_TRANSLATIONS.errMobileLength]: HI_TRANSLATIONS.errMobileLength,
+  [EN_TRANSLATIONS.errMobileStartDigit]: HI_TRANSLATIONS.errMobileStartDigit,
+  [EN_TRANSLATIONS.errMobileFakePattern]: HI_TRANSLATIONS.errMobileFakePattern,
+  'A registration record with these details already exists.':
+    'इन विवरणों के साथ एक पंजीकरण रिकॉर्ड पहले से मौजूद है।',
   'Unauthorized. Please sign in with the administrator account.':
     'अनधिकृत पहुँच। कृपया प्रशासक खाते से लॉगिन करें।',
+  'Administrator email and password are required.':
+    'प्रशासक ईमेल और पासवर्ड आवश्यक हैं।',
+  'Invalid administrator credentials.': 'अमान्य प्रशासक लॉगिन विवरण।',
+  'This account is not authorized for the administrator portal.':
+    'यह खाता प्रशासक पोर्टल के लिए अधिकृत नहीं है।',
   'Failed to fetch attachment URL.': 'दस्तावेज़ लिंक प्राप्त करने में विफल।',
   'No attachment found for this registration.':
     'इस पंजीकरण के लिए कोई दस्तावेज़ नहीं मिला।',
@@ -1384,6 +1507,7 @@ const EXACT_SERVER_MESSAGES_HI: Record<string, string> = {
   'Failed to delete registration.': 'पंजीकरण हटाने में विफल।',
   'Failed to load admin dashboard.': 'एडमिन डैशबोर्ड लोड करने में विफल।',
   'Excel export failed.': 'एक्सेल निर्यात विफल रहा।',
+  'Registration submission failed.': 'पंजीकरण जमा करने में विफल।',
   'Invalid login credentials': 'अमान्य लॉगिन विवरण (ईमेल या पासवर्ड गलत है)।',
 };
 
@@ -1397,12 +1521,36 @@ export function localizeServerMessage(
   if (EXACT_SERVER_MESSAGES_HI[trimmed]) {
     return EXACT_SERVER_MESSAGES_HI[trimmed];
   }
+  if (trimmed === EN_TRANSLATIONS.ageBeforeEventError) {
+    return HI_TRANSLATIONS.ageBeforeEventError;
+  }
+  if (trimmed === EN_TRANSLATIONS.ageExceeds21Error) {
+    return HI_TRANSLATIONS.ageExceeds21Error;
+  }
   if (trimmed.startsWith('DOB must fall within ')) {
     return `${HI_TRANSLATIONS.ageDobRangePrefix} ${trimmed.slice('DOB must fall within '.length)}`;
   }
+  const closedMatch = trimmed.match(
+    /^Registrations for "(.+)" are currently closed by the organising committee\.$/
+  );
+  if (closedMatch) {
+    return 'आयोजन समिति द्वारा इस प्रतियोगिता के लिए पंजीकरण वर्तमान में बंद किया गया है।';
+  }
+  const fullMatch = trimmed.match(
+    /^All (\d+) seats for "(.+)" have been filled \(First Come, First Served\)\.$/
+  );
+  if (fullMatch) {
+    return `इस प्रतियोगिता के सभी ${fullMatch[1]} स्थान भर चुके हैं (पहले आओ, पहले पाओ)।`;
+  }
+  const dobMatch = trimmed.match(
+    /^Participant DOB \(([^)]+)\) does not fall within the eligible date range for "(.+)"\.$/
+  );
+  if (dobMatch) {
+    return `प्रतिभागी की जन्म तिथि (${dobMatch[1]}) इस प्रतियोगिता की पात्र तिथि सीमा के अंतर्गत नहीं आती है।`;
+  }
   if (trimmed.includes('already registered')) {
     return EXACT_SERVER_MESSAGES_HI[
-      'Participant already registered. Each participant can register for only one event in Pushp Baal Mela 6.0.'
+      'This participant is already registered for Pushp Baal Mela 6.0. Each child is permitted to participate in only one event.'
     ];
   }
   if (trimmed.includes('requires verification')) {

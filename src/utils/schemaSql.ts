@@ -172,6 +172,7 @@ AS $$
 DECLARE
   v_seq integer;
   v_clean_prefix text;
+  v_suffix text;
   v_candidate text;
 BEGIN
   v_clean_prefix := upper(trim(COALESCE(NULLIF(p_id_prefix, ''), 'PBM6')));
@@ -182,10 +183,12 @@ BEGIN
     DO UPDATE SET last_number = public.registration_counters.last_number + 1
     RETURNING last_number INTO v_seq;
 
+    v_suffix := CASE WHEN v_seq < 100 THEN lpad(v_seq::text, 2, '0') ELSE v_seq::text END;
+
     IF right(v_clean_prefix, 1) = '-' THEN
-      v_candidate := v_clean_prefix || lpad(v_seq::text, 4, '0');
+      v_candidate := v_clean_prefix || v_suffix;
     ELSE
-      v_candidate := v_clean_prefix || '-' || lpad(v_seq::text, 4, '0');
+      v_candidate := v_clean_prefix || '-' || v_suffix;
     END IF;
 
     IF NOT EXISTS (

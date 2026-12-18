@@ -3,7 +3,7 @@ import { CheckCircle2, Download, FileSearch, Loader2, X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { getLocalizedEventName } from '../i18n/eventContent';
 import type { RegistrationConfirmation } from '../types/portal';
-import { formatReadableDate } from '../utils/eligibility';
+import { formatEventDateWithWeekday } from '../utils/eligibility';
 import { downloadRegistrationReceiptPdf } from '../utils/pdfReceipt';
 
 interface ReceiptLookupModalProps {
@@ -207,7 +207,7 @@ export function ReceiptLookupModal({ open, onClose }: ReceiptLookupModalProps) {
                   </p>
                   <p className="text-xs text-slate-600 mt-1 break-words">
                     {result.event ? getLocalizedEventName(result.event, lang) : ''} ·{' '}
-                    {formatReadableDate(result.event?.event_date || '', lang)}
+                    {formatEventDateWithWeekday(result.event?.event_date || '', lang)}
                   </p>
                 </div>
               </div>

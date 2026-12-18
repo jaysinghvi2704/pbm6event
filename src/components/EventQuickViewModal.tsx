@@ -15,10 +15,12 @@ import type { PortalEvent } from '../types/portal';
 import {
   EVENT_VENUE_DISPLAY,
   formatEventAgeSummary,
+  formatEventDateWithWeekday,
   formatReadableDate,
   formatTime12h,
 } from '../utils/eligibility';
 import { getEventTheme } from '../utils/illustrations';
+import { FreeEntryTag } from './CarnivalDecor';
 
 interface EventQuickViewModalProps {
   event: PortalEvent | null;
@@ -73,12 +75,13 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
           className={`px-4 py-4 sm:px-6 sm:py-5 border-b border-amber-100 ${theme.modalAccentBg} flex items-start justify-between gap-3 shrink-0`}
         >
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 mb-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 mb-1.5">
               <span className={`font-mono font-bold ${theme.eyebrowText}`}>
                 {event.id_prefix}
               </span>
               <span aria-hidden="true">·</span>
               <span>{formatEventAgeSummary(event, lang)}</span>
+              <FreeEntryTag size="xs" />
             </div>
             <h2
               id="quick-view-modal-title"
@@ -112,7 +115,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
               <div className="min-w-0">
                 <span className="block text-xs text-slate-500">{t.quickViewEventDate}</span>
                 <span className="font-semibold text-slate-900 break-words">
-                  {formatReadableDate(event.event_date, lang)}
+                  {formatEventDateWithWeekday(event.event_date, lang)}
                 </span>
               </div>
             </div>

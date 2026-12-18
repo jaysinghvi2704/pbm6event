@@ -102,6 +102,34 @@
   animation: confetti-fall 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes free-entry-glow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0) scale(1.025);
+  }
+}
+
+@keyframes free-entry-sparkle {
+  0%, 100% {
+    opacity: 0.75;
+    transform: scale(0.92) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.14) rotate(12deg);
+  }
+}
+
+.animate-free-entry {
+  animation: free-entry-glow 3.4s ease-in-out infinite;
+}
+
+.animate-free-entry-sparkle {
+  animation: free-entry-sparkle 2.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

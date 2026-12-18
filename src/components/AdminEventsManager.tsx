@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   FileSpreadsheet,
@@ -26,7 +27,11 @@ import type {
   PortalEvent,
   QuestionFieldType,
 } from '../types/portal';
-import { formatReadableDate, formatTime12h } from '../utils/eligibility';
+import {
+  formatEventDateWithWeekday,
+  formatReadableDate,
+  formatTime12h,
+} from '../utils/eligibility';
 
 interface AdminEventsManagerProps {
   events: PortalEvent[];
@@ -383,6 +388,16 @@ export function AdminEventsManager({
   const activeQuestionsEvent = questionsEvent
     ? events.find((e) => e.id === questionsEvent.id) || questionsEvent
     : null;
+  const oneMinuteAgeMismatch = events.some(
+    (ev) =>
+      ev.id === 'one_minute' &&
+      ev.age_categories.some(
+        (c) =>
+          c.dob_start === '2019-01-10' &&
+          c.dob_end === '2021-01-09' &&
+          c.category_name.includes('5')
+      )
+  );
 
   return (
     <div className="space-y-6">
@@ -399,6 +414,21 @@ export function AdminEventsManager({
           >
             {t.adminDismiss}
           </button>
+        </div>
+      )}
+
+      {oneMinuteAgeMismatch && (
+        <div
+          role="note"
+          className="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex items-start gap-3 text-sm text-amber-950"
+        >
+          <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold">{t.adminAgeMismatchTitle}</p>
+            <p className="text-xs text-amber-900 leading-relaxed">
+              {t.adminAgeMismatchDesc}
+            </p>
+          </div>
         </div>
       )}
 
@@ -446,7 +476,7 @@ export function AdminEventsManager({
                     {getLocalizedEventName(ev, lang)}
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5">
-                    {formatReadableDate(ev.event_date, lang)} ·{' '}
+                    {formatEventDateWithWeekday(ev.event_date, lang)} ·{' '}
                     {formatTime12h(ev.start_time, lang)}
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5">
@@ -590,7 +620,7 @@ export function AdminEventsManager({
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
                     <div className="font-medium text-slate-900">
-                      {formatReadableDate(ev.event_date, lang)}
+                      {formatEventDateWithWeekday(ev.event_date, lang)}
                     </div>
                     <div>{formatTime12h(ev.start_time, lang)}</div>
                   </td>
@@ -1057,6 +1087,24 @@ export function AdminEventsManager({
             </div>
 
             <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-5">
+              {activeAgeEvent.id === 'one_minute' &&
+                activeAgeEvent.age_categories.some(
+                  (c) =>
+                    c.dob_start === '2019-01-10' &&
+                    c.dob_end === '2021-01-09' &&
+                    c.category_name.includes('5')
+                ) && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex items-start gap-2.5 text-xs text-amber-950">
+                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-bold">{t.adminAgeMismatchTitle}</p>
+                      <p className="text-amber-900 leading-relaxed">
+                        {t.adminAgeMismatchDesc}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
               <div className="divide-y divide-slate-200 border border-slate-200 rounded-2xl">
                 {activeAgeEvent.age_categories.map((cat: EventAgeCategory) => (
                   <div

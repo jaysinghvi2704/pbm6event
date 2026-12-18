@@ -1,4 +1,40 @@
 import { memo } from 'react';
+import { Sparkles } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+
+export const FreeEntryTag = memo(function FreeEntryTag({
+  size = 'md',
+  className = '',
+}: {
+  size?: 'xs' | 'sm' | 'md';
+  className?: string;
+}) {
+  const { t } = useLanguage();
+  const sizeClasses =
+    size === 'xs'
+      ? 'px-2 py-0.5 text-[10px] gap-1'
+      : size === 'sm'
+        ? 'px-2.5 py-1 text-[11px] sm:text-xs gap-1.5'
+        : 'px-3 py-1 text-xs sm:text-sm gap-1.5';
+  const iconSize =
+    size === 'xs' ? 'w-3 h-3' : size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4';
+
+  return (
+    <span
+      className={`animate-free-entry inline-flex items-center rounded-full border border-amber-400/90 bg-gradient-to-r from-amber-200 via-rose-100 to-emerald-100 font-extrabold tracking-wide text-rose-900 shadow-xs select-none whitespace-nowrap ${sizeClasses} ${className}`}
+    >
+      <Sparkles
+        className={`animate-free-entry-sparkle shrink-0 text-amber-600 ${iconSize}`}
+        aria-hidden="true"
+      />
+      <span>{t.freeEntryTag}</span>
+      <span
+        className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"
+        aria-hidden="true"
+      />
+    </span>
+  );
+});
 
 export const CarnivalBuntingSvg = memo(function CarnivalBuntingSvg({
   className = '',

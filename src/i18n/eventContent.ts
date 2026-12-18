@@ -10,6 +10,22 @@ interface EventLocaleEntry {
   venue: string;
 }
 
+const EVENT_CONTENT_EN: Record<string, Partial<EventLocaleEntry>> = {
+  rangotsav: {
+    name: 'Rangotsav – Drawing & Painting Competition',
+    headline: 'Rangotsav – Drawing & Painting Competition',
+    subtitle: 'Drawing & Painting Competition',
+    tagline:
+      'Let little hands paint big dreams and welcome the New Year with colours, creativity and imagination!',
+  },
+  fancy_dress: {
+    name: 'Little Stars, Unique Avatars!',
+    headline: 'Fancy Dress Competition',
+    subtitle: 'Fancy Dress Competition',
+    tagline: 'Little Stars, Unique Avatars!',
+  },
+};
+
 const EVENT_CONTENT_HI: Record<string, EventLocaleEntry> = {
   rangotsav: {
     name: 'रंगोत्सव – बचपन के रंग, नए साल के संग!',
@@ -83,7 +99,7 @@ const PAINTING_TOPIC_HI: Record<string, string> = {
   'India of My Dreams': 'मेरे सपनों का भारत',
   'Save Earth, Save Future': 'पृथ्वी बचाएँ, भविष्य बचाएँ',
   'Save Water': 'जल बचाएँ',
-  'Go Green': 'हरियाली अपनाएँ (गो ग्रीन)',
+  'Go Green': 'हरियाली अपनाएँ',
   'Say No to Plastic': 'प्लास्टिक को ना कहें',
   'Tree Plantation': 'वृक्षारोपण',
   'Global Warming': 'ग्लोबल वार्मिंग',
@@ -129,13 +145,15 @@ const RULE_HI: Record<string, string> = {
   'Limited seats are available. Registrations will be accepted on a First Come, First Served basis.':
     'सीमित सीटें उपलब्ध हैं। पंजीकरण पहले आओ, पहले पाओ के आधार पर स्वीकार किए जाएंगे।',
   'No on-the-spot registration will be allowed.':
-    'मौके पर कोई पंजीकरण (ऑन-द-स्पॉट रजिस्ट्रेशन) स्वीकार नहीं किया जाएगा।',
+    'मौके पर कोई पंजीकरण स्वीकार नहीं किया जाएगा।',
   'Registration is absolutely FREE.': 'पंजीकरण बिल्कुल निःशुल्क है।',
   'Registration is absolutely FREE!': 'पंजीकरण बिल्कुल निःशुल्क है!',
   'Every participant will receive a participation prize.':
     'प्रत्येक प्रतिभागी को सहभागिता पुरस्कार मिलेगा।',
   'A unique Registration Code will be provided after successful registration.':
     'सफल पंजीकरण के बाद एक विशिष्ट पंजीकरण कोड प्रदान किया जाएगा।',
+  'Participants must carry their Registration Pass with them on the day of the event.':
+    'प्रतिभागियों को कार्यक्रम के दिन अपना पंजीकरण पास साथ लाना अनिवार्य है।',
 };
 
 const QUESTION_LABEL_HI: Record<string, string> = {
@@ -170,12 +188,26 @@ const QUESTION_OPTION_HI: Record<string, string> = {
   ...PAINTING_TOPIC_HI,
 };
 
+function hasDevanagari(text: string | undefined | null): boolean {
+  return Boolean(text && /[\u0900-\u097F]/.test(text));
+}
+
 export function getLocalizedEventName(event: PortalEvent, lang: AppLanguage): string {
   if (lang === 'en') {
+    const enFallback = EVENT_CONTENT_EN[event.id];
+    const cleanName = hasDevanagari(event.name) && enFallback?.name ? enFallback.name : event.name;
+    const cleanSubtitle =
+      hasDevanagari(event.subtitle) && enFallback?.subtitle
+        ? enFallback.subtitle
+        : event.subtitle;
     if (event.id === 'fancy_dress') {
-      return `${event.name} (${event.subtitle || 'Fancy Dress Competition'})`;
+      const base = cleanName || 'Little Stars, Unique Avatars!';
+      const sub = cleanSubtitle || 'Fancy Dress Competition';
+      return base.toLowerCase().includes('fancy dress')
+        ? base
+        : `${base} (${sub})`;
     }
-    return event.name;
+    return cleanName;
   }
   return EVENT_CONTENT_HI[event.id]?.name || event.name;
 }
@@ -187,10 +219,17 @@ export function getLocalizedEventHeadline(
   if (lang === 'hi') {
     return EVENT_CONTENT_HI[event.id]?.headline || event.name;
   }
-  if (event.id === 'fancy_dress' && event.subtitle) {
-    return event.subtitle;
+  const enFallback = EVENT_CONTENT_EN[event.id];
+  if (event.id === 'fancy_dress') {
+    const cleanSub =
+      hasDevanagari(event.subtitle) && enFallback?.subtitle
+        ? enFallback.subtitle
+        : event.subtitle || enFallback?.headline || 'Fancy Dress Competition';
+    return cleanSub;
   }
-  return event.name;
+  return hasDevanagari(event.name) && enFallback?.headline
+    ? enFallback.headline
+    : event.name;
 }
 
 export function getLocalizedEventSubLines(
@@ -205,7 +244,7 @@ export function getLocalizedEventSubLines(
       );
     }
     if (event.id === 'fancy_dress') {
-      return [hi.name, 'फैंसी ड्रेस प्रतियोगिता · LITTLE STARS, BIG TRANSFORMATIONS!'];
+      return [hi.name, `${hi.subtitle} · ${hi.tagline}`];
     }
     if (event.id === 'rangotsav' || event.id === 'smart_baby') {
       return [hi.subtitle, hi.tagline].filter((v): v is string => Boolean(v && v.trim()));
@@ -216,16 +255,32 @@ export function getLocalizedEventSubLines(
     return [hi.subtitle, hi.tagline].filter((v): v is string => Boolean(v && v.trim()));
   }
 
+  const enFallback = EVENT_CONTENT_EN[event.id];
+  const cleanName = hasDevanagari(event.name) && enFallback?.name ? enFallback.name : event.name;
+  const cleanSub =
+    hasDevanagari(event.subtitle) && enFallback?.subtitle
+      ? enFallback.subtitle
+      : event.subtitle;
+  const cleanTag =
+    hasDevanagari(event.tagline) && enFallback?.tagline
+      ? enFallback.tagline
+      : event.tagline;
+
   if (event.id === 'fancy_dress') {
-    return [event.name, event.tagline].filter((v): v is string => Boolean(v && v.trim()));
+    const first = cleanName === 'Fancy Dress Competition' ? cleanTag || cleanName : cleanName;
+    const second =
+      cleanTag && cleanTag !== first
+        ? `${cleanSub} · ${cleanTag}`
+        : cleanSub;
+    return [first, second].filter((v): v is string => Boolean(v && v.trim()));
   }
   if (event.id === 'rangotsav' || event.id === 'smart_baby') {
-    return [event.subtitle, event.tagline].filter((v): v is string => Boolean(v && v.trim()));
+    return [cleanSub, cleanTag].filter((v): v is string => Boolean(v && v.trim()));
   }
   if (event.id === 'one_minute') {
-    return [event.tagline || event.subtitle].filter((v): v is string => Boolean(v && v.trim()));
+    return [cleanTag || cleanSub].filter((v): v is string => Boolean(v && v.trim()));
   }
-  return [event.subtitle, event.tagline].filter((v): v is string => Boolean(v && v.trim()));
+  return [cleanSub, cleanTag].filter((v): v is string => Boolean(v && v.trim()));
 }
 
 export function getLocalizedSecondaryHeadline(
@@ -242,11 +297,24 @@ export function getLocalizedSecondaryHeadline(
     return hi.tagline || hi.subtitle;
   }
 
+  const enFallback = EVENT_CONTENT_EN[event.id];
+  const cleanSub =
+    hasDevanagari(event.subtitle) && enFallback?.subtitle
+      ? enFallback.subtitle
+      : event.subtitle;
+  const cleanTag =
+    hasDevanagari(event.tagline) && enFallback?.tagline
+      ? enFallback.tagline
+      : event.tagline;
+
   if (event.id === 'fancy_dress' || event.id === 'smart_baby') {
-    return `${event.subtitle}${event.tagline ? ` · ${event.tagline}` : ''}`;
+    if (cleanTag && cleanTag !== cleanSub) {
+      return `${cleanSub} · ${cleanTag}`;
+    }
+    return cleanSub;
   }
-  if (event.id === 'rangotsav') return event.subtitle;
-  return event.tagline || event.subtitle;
+  if (event.id === 'rangotsav') return cleanSub;
+  return cleanTag || cleanSub;
 }
 
 export function getLocalizedEventDescription(

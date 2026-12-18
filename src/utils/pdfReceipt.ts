@@ -22,6 +22,7 @@ import {
   calculateAgeOnEventDate,
   EVENT_DATES_DISPLAY,
   EVENT_VENUE_DISPLAY,
+  formatEventDateWithWeekday,
   formatReadableDate,
   formatTime12h,
 } from './eligibility';
@@ -221,7 +222,16 @@ export async function downloadRegistrationReceiptPdf(params: {
   let ctx = createPage(true);
   let y = 18;
 
-  // Header Title
+  // Header Title + Registration Pass Badge
+  setCanvasFont(ctx, { weight: '700', sizePt: 8.5 });
+  const passBadgeWidthMm = ctx.measureText(t.pdfPassBadge).width / PX_PER_MM + 8;
+  const passBadgeX = A4_WIDTH_MM - MARGIN_MM - passBadgeWidthMm;
+  drawRoundedRect(ctx, passBadgeX, y - 5.2, passBadgeWidthMm, 7.2, 2, '#FFFBEB', '#F59E0B');
+  ctx.fillStyle = '#B45309';
+  ctx.textAlign = 'center';
+  ctx.fillText(t.pdfPassBadge, mmToPx(passBadgeX + passBadgeWidthMm / 2), mmToPx(y - 0.5));
+  ctx.textAlign = 'left';
+
   setCanvasFont(ctx, { weight: '700', sizePt: 20 });
   ctx.fillStyle = '#0F172A';
   ctx.fillText(lang === 'hi' ? t.brandName : 'PUSHP BAAL MELA 6.0', mmToPx(MARGIN_MM), mmToPx(y));
@@ -342,7 +352,7 @@ export async function downloadRegistrationReceiptPdf(params: {
     );
   }
 
-  drawFieldRow(t.pdfEventDateLabel, formatReadableDate(event.event_date, lang));
+  drawFieldRow(t.pdfEventDateLabel, formatEventDateWithWeekday(event.event_date, lang));
 
   if (event.reporting_time) {
     drawFieldRow(
@@ -409,6 +419,26 @@ export async function downloadRegistrationReceiptPdf(params: {
     });
   }
 
+  // Highlighted Mandatory Entry Instruction Box (near bottom above footer)
+  y += 6;
+  setCanvasFont(ctx, { weight: '700', sizePt: 9.5 });
+  const passNoteLines = wrapTextLines(ctx, t.mandatoryPassInstruction, CONTENT_WIDTH_MM - 12);
+  const passBoxHeight = 11.5 + passNoteLines.length * 4.8;
+  ensurePageSpace(passBoxHeight + 3);
+  drawRoundedRect(ctx, MARGIN_MM, y, CONTENT_WIDTH_MM, passBoxHeight, 2.5, '#FFFBEB', '#F59E0B');
+  drawRoundedRect(ctx, MARGIN_MM, y, 2.2, passBoxHeight, 1, '#D97706');
+
+  setCanvasFont(ctx, { weight: '700', sizePt: 8.5 });
+  ctx.fillStyle = '#B45309';
+  ctx.fillText(t.pdfMandatoryPassHeading, mmToPx(MARGIN_MM + 6), mmToPx(y + 6.2));
+
+  setCanvasFont(ctx, { weight: '700', sizePt: 9.6 });
+  ctx.fillStyle = '#0F172A';
+  passNoteLines.forEach((line, lineIdx) => {
+    ctx.fillText(line, mmToPx(MARGIN_MM + 6), mmToPx(y + 11.8 + lineIdx * 4.8));
+  });
+  y += passBoxHeight;
+
   // Footer on every page
   const registeredTime = new Date(registration.created_at).toLocaleString(
     lang === 'hi' ? 'hi-IN' : 'en-IN',
@@ -451,5 +481,5 @@ export async function downloadRegistrationReceiptPdf(params: {
     doc.addImage(imgData, 'JPEG', 0, 0, A4_WIDTH_MM, A4_HEIGHT_MM, undefined, 'FAST');
   });
 
-  doc.save(`${registration.registration_code}_Receipt.pdf`);
+  doc.save(`${registration.registration_code}_Registration_Pass.pdf`);
 }

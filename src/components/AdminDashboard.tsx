@@ -30,7 +30,7 @@ import type {
   PortalEvent,
   RegistrationRecord,
 } from '../types/portal';
-import { formatReadableDate } from '../utils/eligibility';
+import { formatEventDateWithWeekday, formatReadableDate } from '../utils/eligibility';
 import { downloadRegistrationReceiptPdf } from '../utils/pdfReceipt';
 import { NON_DESTRUCTIVE_SCHEMA_SQL } from '../utils/schemaSql';
 import { AdminEventsManager } from './AdminEventsManager';
@@ -318,20 +318,20 @@ export function AdminDashboard({
       });
       const data = await res.json();
       if (!res.ok) {
-        setOverviewError(data.error || 'Failed to delete registration.');
+        setOverviewError(localizeError(data.error) || t.adminDeleteFailed);
         return;
       }
       setConfirmRowDeleteId(null);
       setSelectedIds((prev) => prev.filter((id) => id !== reg.id));
       setBulkNotice(
-        `Deleted ${reg.registration_code}${
-          data.participantDeleted ? ' and removed unreferenced participant record.' : '.'
+        `${t.adminDeletedPrefix} ${reg.registration_code}${
+          data.participantDeleted ? t.adminParticipantCleanupSuffix : '.'
         }`
       );
       await fetchOverview(accessToken);
       onPortalDataChanged();
     } catch {
-      setOverviewError('Network error deleting registration.');
+      setOverviewError(t.adminNetworkActionError);
     } finally {
       setDeletingRowId(null);
     }
@@ -353,18 +353,18 @@ export function AdminDashboard({
       });
       const data = await res.json();
       if (!res.ok) {
-        setOverviewError(data.error || 'Failed to update review status.');
+        setOverviewError(localizeError(data.error) || t.adminReviewUpdateFailed);
         return;
       }
       setBulkNotice(
         action === 'approve'
-          ? `Approved flagged registration ${reg.registration_code}.`
-          : `Cancelled flagged registration ${reg.registration_code}.`
+          ? `${t.adminApprovedPrefix} ${reg.registration_code}.`
+          : `${t.adminRejectedPrefix} ${reg.registration_code}.`
       );
       await fetchOverview(accessToken);
       onPortalDataChanged();
     } catch {
-      setOverviewError('Network error updating registration review status.');
+      setOverviewError(t.adminNetworkActionError);
     } finally {
       setDeletingRowId(null);
     }
@@ -394,18 +394,20 @@ export function AdminDashboard({
       });
       const data = await res.json();
       if (!res.ok) {
-        setOverviewError(data.error || 'Bulk cleanup failed.');
+        setOverviewError(localizeError(data.error) || t.adminBulkCleanupFailed);
         return;
       }
       setSelectedIds([]);
       setConfirmBulkMode(null);
       setBulkNotice(
-        `Removed ${data.deletedCount ?? 0} registration(s) and cleaned up ${data.deletedParticipantsCount ?? 0} unreferenced participant record(s).`
+        `${t.adminBulkCleanedBefore} ${data.deletedCount ?? 0} ${t.adminBulkCleanedMiddle} ${
+          data.deletedParticipantsCount ?? 0
+        } ${t.adminBulkCleanedAfter}`
       );
       await fetchOverview(accessToken);
       onPortalDataChanged();
     } catch {
-      setOverviewError('Network error during bulk cleanup.');
+      setOverviewError(t.adminNetworkActionError);
     } finally {
       setBulkBusy(false);
     }
@@ -765,7 +767,7 @@ export function AdminDashboard({
                       key={day.eventDate}
                       className="flex items-center justify-between text-slate-700"
                     >
-                      <span>{formatReadableDate(day.eventDate, lang)}</span>
+                      <span>{formatEventDateWithWeekday(day.eventDate, lang)}</span>
                       <span className="font-mono font-bold text-slate-900 tabular-nums">
                         {day.count}
                       </span>
@@ -815,7 +817,7 @@ export function AdminDashboard({
                             </span>
                             <span className="text-slate-400">·</span>
                             <span className="text-slate-600">
-                              {formatReadableDate(evStat.eventDate, lang)}
+                              {formatEventDateWithWeekday(evStat.eventDate, lang)}
                             </span>
                           </div>
                           <div className="font-medium text-slate-900 text-sm mt-0.5">
@@ -888,7 +890,7 @@ export function AdminDashboard({
                             </div>
                           </td>
                           <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
-                            {formatReadableDate(evStat.eventDate, lang)}
+                            {formatEventDateWithWeekday(evStat.eventDate, lang)}
                           </td>
                           <td className="px-4 py-3 text-xs font-semibold">
                             <span
@@ -1089,7 +1091,7 @@ export function AdminDashboard({
                   <option value="">{t.adminAllEventDates}</option>
                   {availableEventDates.map((d) => (
                     <option key={d} value={d}>
-                      {formatReadableDate(d, lang)}
+                      {formatEventDateWithWeekday(d, lang)}
                     </option>
                   ))}
                 </select>
@@ -1612,7 +1614,7 @@ export function AdminDashboard({
                                 )}
                               </td>
                               <td className="px-3 py-3 text-slate-600 tabular-nums whitespace-nowrap">
-                                {ev?.event_date ? formatReadableDate(ev.event_date, lang) : '—'}
+                                {ev?.event_date ? formatEventDateWithWeekday(ev.event_date, lang) : '—'}
                               </td>
                               <td className="px-3 py-3 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1">

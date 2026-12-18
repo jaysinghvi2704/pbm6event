@@ -34,9 +34,11 @@ import {
   calculateAgeOnEventDate,
   EVENT_DATES_DISPLAY,
   EVENT_VENUE_DISPLAY,
+  formatEventDateWithWeekday,
   formatReadableDate,
   formatTime12h,
   parseIsoDate,
+  validateIndianMobile,
 } from '../src/utils/eligibility.ts';
 import type { AppLanguage } from '../src/i18n/translations.ts';
 import {
@@ -136,7 +138,10 @@ export function addEventWorksheetToWorkbook(
           : `${localizedName} – ${localizedSub}`
         : localizedName;
   } else {
-    eventHeading = event.subtitle ? `${event.name} – ${event.subtitle}` : event.name;
+    eventHeading =
+      event.subtitle && !event.name.toLowerCase().includes(event.subtitle.toLowerCase())
+        ? `${event.name} – ${event.subtitle}`
+        : event.name;
   }
 
   const timeDisplay = event.reporting_time
@@ -150,8 +155,8 @@ export function addEventWorksheetToWorkbook(
   const localizedVenue = getLocalizedEventVenue(event, lang);
   const scheduleLine =
     lang === 'hi'
-      ? `तिथि: ${formatReadableDate(event.event_date, 'hi')}   |   समय: ${timeDisplay}   |   स्थान: ${localizedVenue}`
-      : `Date: ${formatReadableDate(event.event_date, 'en')}   |   Time: ${timeDisplay}   |   Venue: ${localizedVenue}`;
+      ? `तिथि: ${formatEventDateWithWeekday(event.event_date, 'hi')}   |   समय: ${timeDisplay}   |   स्थान: ${localizedVenue}`
+      : `Date: ${formatEventDateWithWeekday(event.event_date, 'en')}   |   Time: ${timeDisplay}   |   Venue: ${localizedVenue}`;
 
   // Row 1: Prominent Event Name Heading
   const titleRow = sheet.addRow([eventHeading]);
@@ -556,6 +561,26 @@ async function loadPortalEvents(
   });
 }
 
+const MANDATORY_PASS_RULE =
+  'Participants must carry their Registration Pass with them on the day of the event.';
+
+function computeSyncedEventRules(
+  existingRules: string[],
+  officialRules: string[],
+  hasLegacyFormat: boolean
+): string[] | null {
+  if (existingRules.length === 0 || hasLegacyFormat) {
+    return officialRules;
+  }
+  const hasPassRule = existingRules.some((r) =>
+    r.toLowerCase().includes('carry their registration pass')
+  );
+  if (!hasPassRule) {
+    return [...existingRules, MANDATORY_PASS_RULE];
+  }
+  return null;
+}
+
 async function syncOneMinuteOfficialConfig(): Promise<void> {
   const status = getSupabaseConfigStatus();
   if (!status.configured) return;
@@ -606,15 +631,19 @@ async function syncOneMinuteOfficialConfig(): Promise<void> {
       const primaryCat = ageCats[0] as EventAgeCategory;
       if (
         primaryCat.category_name === 'Age 5–8 Years' ||
-        primaryCat.dob_start !== '2018-01-11' ||
-        primaryCat.dob_end !== '2022-01-10'
+        primaryCat.dob_start !== '2019-01-10' ||
+        primaryCat.dob_end !== '2021-01-09'
       ) {
+        const nextCategoryName =
+          primaryCat.category_name === 'Age 5–8 Years'
+            ? '5 to 8 Years'
+            : primaryCat.category_name || '5 to 8 Years';
         const { error: ageErr } = await supabase
           .from('event_age_categories')
           .update({
-            category_name: '5 to 8 Years',
-            dob_start: '2018-01-11',
-            dob_end: '2022-01-10',
+            category_name: nextCategoryName,
+            dob_start: '2019-01-10',
+            dob_end: '2021-01-09',
           })
           .eq('id', primaryCat.id);
 
@@ -631,6 +660,7 @@ async function syncOneMinuteOfficialConfig(): Promise<void> {
       'Registration is absolutely FREE.',
       'Every participant will receive a participation prize.',
       'A unique Registration Code will be provided after successful registration.',
+      MANDATORY_PASS_RULE,
     ];
 
     const { data: ruleRow, error: ruleReadErr } = await supabase
@@ -643,23 +673,22 @@ async function syncOneMinuteOfficialConfig(): Promise<void> {
       const existingRules = Array.isArray(ruleRow?.rules)
         ? ruleRow.rules.map(String)
         : [];
-      const hasLegacyOrEmptyRules =
-        existingRules.length === 0 ||
-        existingRules.some(
-          (r) =>
-            r.includes('\u2060') ||
-            r.includes('*First Come') ||
-            r.includes('*FREE!*') ||
-            r.includes('Limited seats available.')
-        );
+      const hasLegacyFormat = existingRules.some(
+        (r) =>
+          r.includes('\u2060') ||
+          r.includes('*First Come') ||
+          r.includes('*FREE!*') ||
+          r.includes('Limited seats available.')
+      );
+      const nextRules = computeSyncedEventRules(existingRules, officialRules, hasLegacyFormat);
 
-      if (hasLegacyOrEmptyRules) {
+      if (nextRules) {
         const { error: ruleWriteErr } = await supabase
           .from('event_rules')
           .upsert(
             {
               event_id: 'one_minute',
-              rules: officialRules,
+              rules: nextRules,
               updated_at: new Date().toISOString(),
             },
             { onConflict: 'event_id' }
@@ -694,15 +723,16 @@ async function syncRangotsavOfficialConfig(): Promise<void> {
     const rawVenue = String(ev.venue || '').trim();
 
     if (
+      /[\u0900-\u097F]/.test(rawName) ||
+      /[\u0900-\u097F]/.test(rawSubtitle) ||
       rawName === 'Rangotsav - Drawing & Painting Competition' ||
-      rawSubtitle === 'बचपन के रंग, नए साल के संग!' ||
       rawVenue === 'Library & Readers Room, Shri Devendra Dham, Opposite Celebration Mall, Udaipur'
     ) {
       const { error: updErr } = await supabase
         .from('events')
         .update({
-          name: 'Rangotsav – बचपन के रंग, नए साल के संग!',
-          subtitle: 'Drawing & Painting Competition',
+          name: 'Rangotsav – Drawing & Painting Competition',
+          subtitle: 'Colours of Childhood, With the New Year!',
           event_date: '2027-01-09',
           reporting_time: '13:15:00',
           start_time: '13:30:00',
@@ -769,6 +799,7 @@ async function syncRangotsavOfficialConfig(): Promise<void> {
       'Age Proof: Participants must bring a photocopy of a document clearly mentioning their date of birth.',
       'Punctuality: Participants must report at 1:15 PM sharp.',
       'Final Decision: In case of any dispute, the decision of the Organising Team shall be final and binding.',
+      MANDATORY_PASS_RULE,
     ];
 
     const { data: ruleRow, error: ruleReadErr } = await supabase
@@ -781,17 +812,18 @@ async function syncRangotsavOfficialConfig(): Promise<void> {
       const existingRules = Array.isArray(ruleRow?.rules)
         ? ruleRow.rules.map(String)
         : [];
-      const hasLegacyOrEmptyRules =
-        existingRules.length === 0 ||
-        existingRules.some((r) => r.includes('\u2060') || r.includes(':  '));
+      const hasLegacyFormat = existingRules.some(
+        (r) => r.includes('\u2060') || r.includes(':  ')
+      );
+      const nextRules = computeSyncedEventRules(existingRules, officialRules, hasLegacyFormat);
 
-      if (hasLegacyOrEmptyRules) {
+      if (nextRules) {
         const { error: ruleWriteErr } = await supabase
           .from('event_rules')
           .upsert(
             {
               event_id: 'rangotsav',
-              rules: officialRules,
+              rules: nextRules,
               updated_at: new Date().toISOString(),
             },
             { onConflict: 'event_id' }
@@ -826,14 +858,14 @@ async function syncFancyDressOfficialConfig(): Promise<void> {
     const rawVenue = String(ev.venue || '').trim();
 
     if (
-      rawName === 'Fancy Dress Competition' ||
-      rawSubtitle === 'नन्हे सितारे, अनोखे अवतार!' ||
+      /[\u0900-\u097F]/.test(rawName) ||
+      /[\u0900-\u097F]/.test(rawSubtitle) ||
       rawVenue === 'Shree Devendra Dham, Udaipur'
     ) {
       const { error: updErr } = await supabase
         .from('events')
         .update({
-          name: 'नन्हे सितारे, अनोखे अवतार!',
+          name: 'Little Stars, Unique Avatars!',
           subtitle: 'Fancy Dress Competition',
           event_date: '2027-01-09',
           start_time: '15:15:00',
@@ -881,6 +913,7 @@ async function syncFancyDressOfficialConfig(): Promise<void> {
       'Registration is absolutely FREE.',
       'Every participant will receive a participation prize.',
       'A unique Registration Code will be provided after successful registration.',
+      MANDATORY_PASS_RULE,
     ];
 
     const { data: ruleRow, error: ruleReadErr } = await supabase
@@ -893,22 +926,21 @@ async function syncFancyDressOfficialConfig(): Promise<void> {
       const existingRules = Array.isArray(ruleRow?.rules)
         ? ruleRow.rules.map(String)
         : [];
-      const hasLegacyOrEmptyRules =
-        existingRules.length === 0 ||
-        existingRules.some(
-          (r) =>
-            r.includes('\u2060') ||
-            r.includes('*First Come') ||
-            r.includes('*FREE!*')
-        );
+      const hasLegacyFormat = existingRules.some(
+        (r) =>
+          r.includes('\u2060') ||
+          r.includes('*First Come') ||
+          r.includes('*FREE!*')
+      );
+      const nextRules = computeSyncedEventRules(existingRules, officialRules, hasLegacyFormat);
 
-      if (hasLegacyOrEmptyRules) {
+      if (nextRules) {
         const { error: ruleWriteErr } = await supabase
           .from('event_rules')
           .upsert(
             {
               event_id: 'fancy_dress',
-              rules: officialRules,
+              rules: nextRules,
               updated_at: new Date().toISOString(),
             },
             { onConflict: 'event_id' }
@@ -996,6 +1028,7 @@ async function syncSmartBabyOfficialConfig(): Promise<void> {
       'Registration is absolutely FREE!',
       'Every participant will receive a participation prize.',
       'A unique Registration Code will be provided after successful registration.',
+      MANDATORY_PASS_RULE,
     ];
 
     const { data: ruleRow, error: ruleReadErr } = await supabase
@@ -1008,22 +1041,21 @@ async function syncSmartBabyOfficialConfig(): Promise<void> {
       const existingRules = Array.isArray(ruleRow?.rules)
         ? ruleRow.rules.map(String)
         : [];
-      const hasLegacyOrEmptyRules =
-        existingRules.length === 0 ||
-        existingRules.some(
-          (r) =>
-            r.includes('\u2060') ||
-            r.includes('*First Come') ||
-            r.includes('*FREE!*')
-        );
+      const hasLegacyFormat = existingRules.some(
+        (r) =>
+          r.includes('\u2060') ||
+          r.includes('*First Come') ||
+          r.includes('*FREE!*')
+      );
+      const nextRules = computeSyncedEventRules(existingRules, officialRules, hasLegacyFormat);
 
-      if (hasLegacyOrEmptyRules) {
+      if (nextRules) {
         const { error: ruleWriteErr } = await supabase
           .from('event_rules')
           .upsert(
             {
               event_id: 'smart_baby',
-              rules: officialRules,
+              rules: nextRules,
               updated_at: new Date().toISOString(),
             },
             { onConflict: 'event_id' }
@@ -1300,9 +1332,9 @@ export function createApiApp() {
         res.status(400).json({ error: 'Please enter the parent or guardian’s full name.' });
         return;
       }
-      const phoneDigits = normalizePhoneDigits(mobile);
-      if (phoneDigits.length < 10 || phoneDigits.length > 15) {
-        res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
+      const mobileCheck = validateIndianMobile(mobile, 'en');
+      if (!mobileCheck.valid) {
+        res.status(400).json({ error: mobileCheck.error || 'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.' });
         return;
       }
 
@@ -1362,7 +1394,7 @@ export function createApiApp() {
         participantName,
         dob,
         parentName,
-        mobile,
+        mobile: mobileCheck.normalized,
         address,
       });
 
@@ -1550,7 +1582,7 @@ export function createApiApp() {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([eventDate, count]) => ({
           eventDate,
-          label: formatReadableDate(eventDate),
+          label: formatEventDateWithWeekday(eventDate),
           count,
         }));
 
@@ -2095,12 +2127,12 @@ export function createApiApp() {
       }
       if (b.mobile !== undefined) {
         const cleanMobile = String(b.mobile).trim();
-        const digits = normalizePhoneDigits(cleanMobile);
-        if (digits.length < 10 || digits.length > 15) {
-          res.status(400).json({ error: 'Please enter a valid 10-digit parent mobile number.' });
+        const mobileCheck = validateIndianMobile(cleanMobile, 'en');
+        if (!mobileCheck.valid) {
+          res.status(400).json({ error: mobileCheck.error || 'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.' });
           return;
         }
-        partUpdates.mobile = cleanMobile;
+        partUpdates.mobile = mobileCheck.normalized;
       }
       if (b.address !== undefined) {
         partUpdates.address = String(b.address).trim() || 'Not Provided';

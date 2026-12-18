@@ -28,11 +28,14 @@ import {
   calculateAgeOnEventDate,
   checkEventEligibility,
   formatEventAgeSummary,
+  formatEventDateWithWeekday,
   formatReadableDate,
   formatTime12h,
+  validateIndianMobile,
 } from '../utils/eligibility';
 import { getEventTheme } from '../utils/illustrations';
 import { downloadRegistrationReceiptPdf } from '../utils/pdfReceipt';
+import { FreeEntryTag } from './CarnivalDecor';
 import { DobSelector } from './DobSelector';
 
 interface RegistrationModalProps {
@@ -110,9 +113,9 @@ export function RegistrationModal({
       return;
     }
 
-    const phoneDigits = mobile.replace(/\D/g, '');
-    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
-      setError(t.errInvalidMobile);
+    const mobileCheck = validateIndianMobile(mobile, lang);
+    if (!mobileCheck.valid) {
+      setError(mobileCheck.error || t.errInvalidMobile);
       return;
     }
 
@@ -126,7 +129,7 @@ export function RegistrationModal({
           participant_name: participantName.trim(),
           dob,
           parent_name: parentName.trim(),
-          mobile: mobile.trim(),
+          mobile: mobileCheck.normalized,
           address: address.trim(),
         }),
       });
@@ -202,12 +205,13 @@ export function RegistrationModal({
           className={`px-4 py-4 sm:px-6 sm:py-5 border-b border-amber-100 ${theme.modalAccentBg} flex items-start justify-between gap-3 sm:gap-4 shrink-0`}
         >
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 mb-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 mb-1.5">
               <span className={`font-mono font-bold ${theme.eyebrowText}`}>
                 {event.id_prefix}
               </span>
               <span aria-hidden="true">·</span>
               <span>{formatEventAgeSummary(event, lang)}</span>
+              <FreeEntryTag size="xs" />
             </div>
             <h2
               id="event-modal-title"
@@ -324,7 +328,7 @@ export function RegistrationModal({
                     {t.regScheduleLabel}
                   </span>
                   <span className="font-semibold text-slate-900">
-                    {formatReadableDate(confirmation.event.event_date, lang)} ·{' '}
+                    {formatEventDateWithWeekday(confirmation.event.event_date, lang)} ·{' '}
                     {formatTime12h(confirmation.event.start_time, lang)}
                   </span>
                 </div>
@@ -379,7 +383,7 @@ export function RegistrationModal({
                       {t.quickViewEventDate}
                     </span>
                     <span className="font-semibold text-slate-900">
-                      {formatReadableDate(event.event_date, lang)}
+                      {formatEventDateWithWeekday(event.event_date, lang)}
                     </span>
                   </div>
                 </div>
@@ -442,12 +446,15 @@ export function RegistrationModal({
                 event.id === 'smart_baby' ||
                 (typeof event.capacity === 'number' && event.capacity > 0)) && (
                 <div className="px-4 py-3 rounded-2xl bg-emerald-50/75 border border-emerald-200 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong className="text-emerald-900">{t.regFreeBannerFree}</strong> ·{' '}
-                    {t.regFreeBannerDetailsPrefix}{' '}
-                    <span className="font-mono font-bold text-emerald-900">{event.id_prefix}</span>{' '}
-                    {t.regFreeBannerDetailsSuffix}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FreeEntryTag size="xs" />
+                    <span>
+                      <strong className="text-emerald-900">{t.regFreeBannerFree}</strong> ·{' '}
+                      {t.regFreeBannerDetailsPrefix}{' '}
+                      <span className="font-mono font-bold text-emerald-900">{event.id_prefix}</span>{' '}
+                      {t.regFreeBannerDetailsSuffix}
+                    </span>
+                  </div>
                   {typeof event.capacity === 'number' && event.capacity > 0 && (
                     <span className="font-semibold text-slate-900 tabular-nums">
                       {Math.max(0, event.capacity - event.registration_count)} /{' '}
@@ -679,6 +686,7 @@ export function RegistrationModal({
                       placeholder={t.regParentPhonePlaceholder}
                       className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
+                    <p className="text-[11px] text-slate-500 mt-1">{t.mobileFieldHint}</p>
                   </div>
 
                   <div className="sm:col-span-2">

@@ -352,7 +352,7 @@ async function withParticipantIdentityLock<T>(
 
 export function formatCodeWithPrefix(idPrefix: string, seqNumber: number): string {
   const cleanPrefix = (idPrefix || 'PBM6').trim().toUpperCase();
-  const padded = String(seqNumber).padStart(4, '0');
+  const padded = String(seqNumber).padStart(2, '0');
   return cleanPrefix.endsWith('-') ? `${cleanPrefix}${padded}` : `${cleanPrefix}-${padded}`;
 }
 
@@ -370,7 +370,29 @@ export async function allocateEventRegistrationCode(
     }
   );
   if (!rpcErr && typeof rpcCode === 'string' && rpcCode.trim()) {
-    return rpcCode.trim();
+    const rawCode = rpcCode.trim();
+    const match = rawCode.match(/(\d+)$/);
+    if (match) {
+      const seqNum = Number.parseInt(match[1], 10);
+      if (Number.isFinite(seqNum) && seqNum > 0) {
+        const twoDigitCandidate = formatCodeWithPrefix(idPrefix, seqNum);
+        if (twoDigitCandidate === rawCode) {
+          return rawCode;
+        }
+        const { data: existingTwoDigit } = await supabase
+          .from('registrations')
+          .select('id')
+          .eq('registration_code', twoDigitCandidate)
+          .maybeSingle();
+        if (!existingTwoDigit) {
+          return twoDigitCandidate;
+        }
+      } else {
+        return rawCode;
+      }
+    } else {
+      return rawCode;
+    }
   }
 
   // 2. Compare-and-swap loop over registration_counters (never decrements; skips any existing code collisions)
@@ -398,11 +420,24 @@ export async function allocateEventRegistrationCode(
     }
 
     if (!counterRow) {
+      const { data: existingCodes } = await supabase
+        .from('registrations')
+        .select('registration_code')
+        .eq('event_id', eventId);
+      let maxNum = 0;
+      for (const row of existingCodes || []) {
+        const m = String(row.registration_code || '').match(/(\d+)$/);
+        if (m) {
+          const val = Number(m[1]);
+          if (Number.isFinite(val) && val > maxNum) maxNum = val;
+        }
+      }
+      const initialNext = maxNum + 1;
       const { error: insertCounterErr } = await supabase
         .from('registration_counters')
-        .insert({ event_id: eventId, last_number: 1 });
+        .insert({ event_id: eventId, last_number: initialNext });
       if (!insertCounterErr) {
-        const candidate = formatCodeWithPrefix(idPrefix, 1);
+        const candidate = formatCodeWithPrefix(idPrefix, initialNext);
         const { data: existing } = await supabase
           .from('registrations')
           .select('id')

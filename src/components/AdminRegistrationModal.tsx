@@ -17,7 +17,11 @@ import type {
   RegistrationRecord,
   RegistrationStatus,
 } from '../types/portal';
-import { calculateAgeOnEventDate, formatReadableDate } from '../utils/eligibility';
+import {
+  calculateAgeOnEventDate,
+  formatEventDateWithWeekday,
+  validateIndianMobile,
+} from '../utils/eligibility';
 import { downloadRegistrationReceiptPdf } from '../utils/pdfReceipt';
 import { DobSelector } from './DobSelector';
 
@@ -75,6 +79,11 @@ export function AdminRegistrationModal({
       setError(t.dobValidPrompt);
       return;
     }
+    const mobileCheck = validateIndianMobile(mobile, lang);
+    if (!mobileCheck.valid) {
+      setError(mobileCheck.error || t.errInvalidMobile);
+      return;
+    }
     setSaving(true);
 
     try {
@@ -88,7 +97,7 @@ export function AdminRegistrationModal({
           participant_name: participantName,
           dob,
           parent_name: parentName,
-          mobile,
+          mobile: mobileCheck.normalized,
           address,
           category_code: categoryCode,
           status,
@@ -242,7 +251,7 @@ export function AdminRegistrationModal({
             <span>
               {t.adminColEventDate}:{' '}
               <strong className="text-slate-900">
-                {event?.event_date ? formatReadableDate(event.event_date, lang) : '—'}
+                {event?.event_date ? formatEventDateWithWeekday(event.event_date, lang) : '—'}
               </strong>
             </span>
             <span>

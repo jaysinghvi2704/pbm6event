@@ -7,7 +7,7 @@ import {
 import { getLocalizedCategoryName } from '../i18n/eventContent';
 
 export const EVENT_START_DATE = '2027-01-09';
-export const EVENT_DATES_DISPLAY = '9 & 10 January 2027';
+export const EVENT_DATES_DISPLAY = 'Saturday, 9 January & Sunday, 10 January 2027';
 export const EVENT_VENUE_DISPLAY =
   'Shri Devendra Dham, Opposite Celebration Mall, Udaipur, Rajasthan';
 
@@ -112,8 +112,169 @@ const MONTH_NAMES_HI = [
   'दिसंबर',
 ] as const;
 
+const WEEKDAYS_EN = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const;
+
+const WEEKDAYS_HI = [
+  'रविवार',
+  'सोमवार',
+  'मंगलवार',
+  'बुधवार',
+  'गुरुवार',
+  'शुक्रवार',
+  'शनिवार',
+] as const;
+
 export function getMonthNames(lang: AppLanguage = 'en'): readonly string[] {
   return lang === 'hi' ? MONTH_NAMES_HI : MONTH_NAMES_EN;
+}
+
+export function formatEventDateWithWeekday(
+  dateStr: string,
+  lang: AppLanguage = 'en'
+): string {
+  const parsed = parseIsoDate(dateStr);
+  if (!parsed) return dateStr;
+  const dt = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day));
+  const weekday =
+    lang === 'hi'
+      ? WEEKDAYS_HI[dt.getUTCDay()]
+      : WEEKDAYS_EN[dt.getUTCDay()];
+  const monthName =
+    lang === 'hi'
+      ? MONTH_NAMES_HI[parsed.month - 1]
+      : MONTH_NAMES_EN[parsed.month - 1];
+  return `${weekday}, ${parsed.day} ${monthName} ${parsed.year}`;
+}
+
+export interface MobileValidationResult {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+}
+
+const KNOWN_FAKE_INDIAN_MOBILES = new Set([
+  '0123456789',
+  '1234567890',
+  '9876543210',
+  '8765432109',
+  '7654321098',
+  '6543210987',
+  '6789012345',
+  '7890123456',
+  '8901234567',
+  '9012345678',
+  '9123456789',
+  '9988776655',
+  '8877665544',
+  '7766554433',
+  '6655443322',
+]);
+
+function isObviousSequentialOrFakeMobile(digits: string): boolean {
+  if (/^(\d)\1{9}$/.test(digits)) return true;
+  if (/^\d(\d)\1{8}$/.test(digits)) return true;
+  if (/^(\d)\1{8}\d$/.test(digits)) return true;
+  if (/^(\d{2})\1{4}$/.test(digits)) return true;
+  if (KNOWN_FAKE_INDIAN_MOBILES.has(digits)) return true;
+
+  let isAscMod10 = true;
+  let isDescMod10 = true;
+  for (let i = 1; i < digits.length; i += 1) {
+    const prev = Number(digits[i - 1]);
+    const curr = Number(digits[i]);
+    if ((prev + 1) % 10 !== curr) isAscMod10 = false;
+    if ((prev + 9) % 10 !== curr) isDescMod10 = false;
+  }
+  return isAscMod10 || isDescMod10;
+}
+
+export function validateIndianMobile(
+  input: string,
+  lang: AppLanguage = 'en'
+): MobileValidationResult {
+  const dict = lang === 'hi' ? HI_TRANSLATIONS : EN_TRANSLATIONS;
+  const raw = String(input ?? '').trim();
+
+  if (!raw) {
+    return { valid: false, normalized: '', error: dict.errMobileRequired };
+  }
+
+  let body = raw;
+  if (raw.startsWith('+91')) {
+    body = raw.slice(3);
+    if (body.startsWith(' ') || body.startsWith('-')) {
+      body = body.slice(1);
+    }
+  } else if (raw.startsWith('+')) {
+    return { valid: false, normalized: '', error: dict.errMobileLength };
+  }
+
+  if (!body) {
+    return { valid: false, normalized: '', error: dict.errMobileLength };
+  }
+
+  if (/[\s-]/.test(body)) {
+    if (/[a-zA-Z]/.test(body)) {
+      return {
+        valid: false,
+        normalized: '',
+        error: dict.errMobileLettersOrSymbols,
+      };
+    }
+    return {
+      valid: false,
+      normalized: '',
+      error: dict.errMobileFormattingError,
+    };
+  }
+
+  if (!/^\d+$/.test(body)) {
+    return {
+      valid: false,
+      normalized: '',
+      error: dict.errMobileLettersOrSymbols,
+    };
+  }
+
+  if (body.length !== 10) {
+    return {
+      valid: false,
+      normalized: '',
+      error: dict.errMobileLength,
+    };
+  }
+
+  if (!/^[6-9]/.test(body)) {
+    return {
+      valid: false,
+      normalized: '',
+      error: dict.errMobileStartDigit,
+    };
+  }
+
+  if (isObviousSequentialOrFakeMobile(body)) {
+    return {
+      valid: false,
+      normalized: '',
+      error: dict.errMobileFakePattern,
+    };
+  }
+
+  return { valid: true, normalized: body };
+}
+
+export function normalizeIndianMobile(input: string): string {
+  const res = validateIndianMobile(input, 'en');
+  if (res.valid) return res.normalized;
+  return String(input ?? '').replace(/\D/g, '').slice(-10);
 }
 
 export function calculateAgeOnEventDate(

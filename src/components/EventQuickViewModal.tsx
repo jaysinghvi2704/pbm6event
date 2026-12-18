@@ -18,6 +18,7 @@ import {
   formatReadableDate,
   formatTime12h,
 } from '../utils/eligibility';
+import { getEventTheme } from '../utils/illustrations';
 
 interface EventQuickViewModalProps {
   event: PortalEvent | null;
@@ -40,6 +41,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
 
   if (!event) return null;
 
+  const theme = getEventTheme(event.id);
   const localizedTitle = getLocalizedEventName(event, lang);
   const secondaryHeadline = getLocalizedSecondaryHeadline(event, lang);
   const activityDescription = getLocalizedEventDescription(event, lang);
@@ -61,12 +63,18 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-0 sm:my-6 h-[92dvh] sm:h-auto sm:max-h-[90vh] flex flex-col">
+      <div className="bg-[#FFFDF9] rounded-t-3xl sm:rounded-3xl max-w-2xl w-full border border-amber-200/80 shadow-2xl overflow-hidden my-0 sm:my-6 h-[92dvh] sm:h-auto sm:max-h-[90vh] flex flex-col">
+        <div
+          className={`h-2 w-full bg-gradient-to-r ${theme.accentBar} shrink-0`}
+          aria-hidden="true"
+        />
         {/* Sticky Header */}
-        <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+        <div
+          className={`px-4 py-4 sm:px-6 sm:py-5 border-b border-amber-100 ${theme.modalAccentBg} flex items-start justify-between gap-3 shrink-0`}
+        >
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1">
-              <span className="font-mono font-semibold text-slate-700">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 mb-1">
+              <span className={`font-mono font-bold ${theme.eyebrowText}`}>
                 {event.id_prefix}
               </span>
               <span aria-hidden="true">·</span>
@@ -79,7 +87,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
               {localizedTitle}
             </h2>
             {secondaryHeadline && (
-              <p className="text-xs sm:text-sm font-medium text-rose-700 mt-0.5 break-words">
+              <p className={`text-xs sm:text-sm font-semibold mt-0.5 break-words ${theme.modalSubtext}`}>
                 {secondaryHeadline}
               </p>
             )}
@@ -89,7 +97,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
             type="button"
             onClick={onClose}
             aria-label={t.quickViewCloseAria}
-            className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
+            className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 flex items-center justify-center rounded-xl text-slate-600 hover:bg-white/80 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -98,7 +106,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
         {/* Scrollable Information & Rules Body (Strictly Read-Only) */}
         <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain space-y-5 flex-1 min-w-0">
           {/* Date, Timing & Venue */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm bg-slate-50 p-4 rounded-2xl border border-slate-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm bg-white p-4 rounded-2xl border border-amber-200/80 shadow-xs">
             <div className="flex items-start gap-2.5 min-w-0">
               <Calendar className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
@@ -121,7 +129,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <Clock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" aria-hidden="true" />
+                  <Clock className="w-4 h-4 text-sky-600 mt-0.5 shrink-0" aria-hidden="true" />
                   <div className="min-w-0">
                     <span className="block text-xs text-slate-500">
                       {t.quickViewCompetitionStartTime}
@@ -168,7 +176,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
                 {event.age_categories.map((cat) => (
                   <div
                     key={cat.id}
-                    className="p-3 rounded-xl border border-slate-200 bg-white text-xs space-y-0.5"
+                    className="p-3 rounded-xl border border-teal-200/70 bg-teal-50/40 text-xs space-y-0.5"
                   >
                     <div className="font-semibold text-slate-900">
                       {getLocalizedCategoryName(cat.category_name, lang)}
@@ -205,7 +213,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
                 {event.performance_categories.map((category) => (
                   <div
                     key={category}
-                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800"
+                    className="px-3.5 py-2.5 rounded-xl border border-sky-200/80 bg-sky-50/50 text-xs sm:text-sm font-medium text-slate-800"
                   >
                     {getLocalizedPerformanceCategory(category, lang)}
                   </div>
@@ -229,9 +237,9 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
                 {localizedPaintingThemes.map((item, idx) => (
                   <div
                     key={item.theme}
-                    className="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2"
+                    className="p-3.5 rounded-2xl border border-rose-200/70 bg-white space-y-2"
                   >
-                    <h4 className="font-display text-xs font-bold text-slate-900 uppercase tracking-wide">
+                    <h4 className="font-display text-xs font-bold text-rose-900 uppercase tracking-wide">
                       {idx + 1}. {item.theme}
                     </h4>
                     <ul className="space-y-1 text-xs text-slate-700 list-disc list-inside">
@@ -248,7 +256,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
           {/* Complete Rules & Guidelines */}
           <section
             aria-labelledby="quick-view-rules-heading"
-            className="p-4 sm:p-5 rounded-2xl bg-amber-50/45 border border-amber-200/80 space-y-3"
+            className="p-4 sm:p-5 rounded-2xl bg-amber-50/75 border border-amber-200 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <h3
@@ -258,7 +266,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
                 {t.quickViewRulesHeading}
               </h3>
               {localizedRules.length > 0 && (
-                <span className="text-xs font-medium text-slate-500 tabular-nums">
+                <span className="text-xs font-semibold text-amber-900 tabular-nums">
                   {localizedRules.length}{' '}
                   {localizedRules.length === 1
                     ? t.quickViewRuleSingular
@@ -276,7 +284,7 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
                   >
                     <span
                       aria-hidden="true"
-                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-white border border-amber-200 text-xs font-bold text-slate-800 shrink-0 mt-0.5 tabular-nums"
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-white border border-amber-300 text-xs font-bold text-amber-900 shrink-0 mt-0.5 tabular-nums"
                     >
                       {idx + 1}
                     </span>
@@ -293,17 +301,17 @@ export function EventQuickViewModal({ event, onClose }: EventQuickViewModalProps
             )}
           </section>
 
-          <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+          <p className="text-xs text-slate-700 bg-sky-50/70 border border-sky-200/80 rounded-xl px-4 py-3">
             {t.quickViewInfoNotice}
           </p>
         </div>
 
         {/* Sticky Footer with Simple Close Button (No Registration Action Inside Quick View) */}
-        <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-t border-slate-100 bg-white flex justify-end shrink-0">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-t border-amber-100 bg-white flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto px-6 min-h-[44px] py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors cursor-pointer"
+            className="w-full sm:w-auto px-6 min-h-[44px] py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-rose-600 transition-colors cursor-pointer"
           >
             {t.closeBtn}
           </button>

@@ -15,10 +15,12 @@ export interface TranslationDictionary {
   // Hero
   heroDates: string;
   heroLocationShort: string;
+  heroJoyfulTagline: string;
   heroTitle: string;
   heroDescriptionBeforeVenue: string;
   heroDescriptionAfterVenue: string;
   heroPrimaryCta: string;
+  heroExploreEventsCta: string;
   heroSecondaryCta: string;
   heroStatDatesLabel: string;
   heroStatDatesValue: string;
@@ -72,6 +74,8 @@ export interface TranslationDictionary {
   dobValidPrompt: string;
   calculatedAgeLabel: string;
   eligibleForPrefix: string;
+  eligibleStarPrefix: string;
+  eligibleStarSuffix: string;
   noEligibleEventForDob: string;
   eligibilityResultHeading: string;
   noEventAvailableForDob: string;
@@ -191,6 +195,10 @@ export interface TranslationDictionary {
   footerSummary: string;
   footerFindReceipt: string;
   footerAdminLogin: string;
+  footerContactHeading: string;
+  footerQuickLinksHeading: string;
+  footerEventScheduleHeading: string;
+  footerFreeEntryNote: string;
 
   // PDF Receipt
   pdfSubtitle: string;
@@ -446,14 +454,16 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   navCloseMenu: 'Close navigation menu',
 
   heroDates: '9 & 10 January 2027',
-  heroLocationShort: 'Udaipur, Rajasthan',
+  heroLocationShort: 'Shri Devendra Dham, Opposite Celebration Mall, Udaipur',
+  heroJoyfulTagline: 'A Joyful New Year Children’s Carnival of Art, Stage & Smiles',
   heroTitle: 'Pushp Baal Mela 6.0',
   heroDescriptionBeforeVenue:
-    'Two joyful days of creativity, stage talent, and young discovery at',
+    'Two colourful days of painting, costumes, talent, and precious family memories at',
   heroDescriptionAfterVenue:
-    'Explore the four competitions below and enter your child’s date of birth to check eligibility and register.',
-  heroPrimaryCta: 'Check Eligibility & Register',
-  heroSecondaryCta: 'Find Existing Receipt',
+    'Explore all four carnival competitions below and enter your child’s date of birth to discover eligible events and register online.',
+  heroPrimaryCta: 'Check DOB Eligibility',
+  heroExploreEventsCta: 'Explore 4 Events',
+  heroSecondaryCta: 'Find Receipt',
   heroStatDatesLabel: 'Event Dates',
   heroStatDatesValue: '9–10 Jan 2027',
   heroStatCategoriesLabel: 'Categories',
@@ -508,6 +518,8 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
   dobValidPrompt: 'Please select a valid date of birth.',
   calculatedAgeLabel: 'Age on 9 Jan 2027:',
   eligibleForPrefix: 'Eligible for',
+  eligibleStarPrefix: 'Your little star is eligible for',
+  eligibleStarSuffix: '!',
   noEligibleEventForDob: 'No eligible event for this DOB',
   eligibilityResultHeading: 'Eligibility Result',
   noEventAvailableForDob:
@@ -637,6 +649,10 @@ export const EN_TRANSLATIONS: TranslationDictionary = {
     '9 & 10 January 2027 · Shri Devendra Dham, Opposite Celebration Mall, Udaipur, Rajasthan',
   footerFindReceipt: 'Find Receipt',
   footerAdminLogin: 'Organising Committee Login',
+  footerContactHeading: 'Contact & Helpline',
+  footerQuickLinksHeading: 'Portal Links',
+  footerEventScheduleHeading: 'Dates & Venue',
+  footerFreeEntryNote: 'Free Online Registration · No On-the-Spot Entries',
 
   pdfSubtitle: 'Official Participant Registration Receipt',
   pdfUniqueIdLabel: 'UNIQUE REGISTRATION ID',
@@ -895,14 +911,16 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   navCloseMenu: 'नेविगेशन मेनू बंद करें',
 
   heroDates: '9 एवं 10 जनवरी 2027',
-  heroLocationShort: 'उदयपुर, राजस्थान',
+  heroLocationShort: 'श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर',
+  heroJoyfulTagline: 'रचनात्मकता, मंच प्रतिभा और नन्हे सितारों का आनंदमय नववर्ष उत्सव',
   heroTitle: 'पुष्प बाल मेला 6.0',
   heroDescriptionBeforeVenue:
-    'रचनात्मकता, मंच प्रतिभा और बाल उत्साह से भरे दो आनंदमय दिन — स्थान:',
+    'चित्रकला, फैंसी ड्रेस, मंच प्रतिभा और प्यारी पारिवारिक यादों से भरे दो रंगारंग दिन — स्थान:',
   heroDescriptionAfterVenue:
-    'नीचे दी गई चारों प्रतियोगिताओं की जानकारी देखें और अपने बच्चे की जन्म तिथि दर्ज कर पात्रता जांचें एवं ऑनलाइन पंजीकरण करें।',
-  heroPrimaryCta: 'पात्रता जांचें एवं पंजीकरण करें',
-  heroSecondaryCta: 'मौजूदा रसीद खोजें',
+    'नीचे दी गई चारों प्रतियोगिताओं की जानकारी देखें और अपने बच्चे की जन्म तिथि चुनकर पात्रता जांचें एवं ऑनलाइन पंजीकरण करें।',
+  heroPrimaryCta: 'जन्मतिथि पात्रता जांचें',
+  heroExploreEventsCta: '4 प्रतियोगिताएँ देखें',
+  heroSecondaryCta: 'रसीद खोजें',
   heroStatDatesLabel: 'कार्यक्रम तिथियाँ',
   heroStatDatesValue: '9–10 जन 2027',
   heroStatCategoriesLabel: 'प्रतियोगिताएँ',
@@ -958,6 +976,8 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
   dobValidPrompt: 'कृपया सही जन्मतिथि चुनें।',
   calculatedAgeLabel: '9 जनवरी 2027 को आयु:',
   eligibleForPrefix: 'पात्रता:',
+  eligibleStarPrefix: 'आपका नन्हा सितारा',
+  eligibleStarSuffix: 'के लिए पात्र है!',
   noEligibleEventForDob: 'इस जन्म तिथि के लिए कोई पात्र प्रतियोगिता नहीं',
   eligibilityResultHeading: 'पात्रता परिणाम',
   noEventAvailableForDob:
@@ -1088,6 +1108,10 @@ export const HI_TRANSLATIONS: TranslationDictionary = {
     '9 एवं 10 जनवरी 2027 · श्री देवेन्द्र धाम, सेलिब्रेशन मॉल के सामने, उदयपुर, राजस्थान',
   footerFindReceipt: 'रसीद खोजें',
   footerAdminLogin: 'आयोजन समिति लॉगिन',
+  footerContactHeading: 'संपर्क एवं सहायता',
+  footerQuickLinksHeading: 'पोर्टल लिंक',
+  footerEventScheduleHeading: 'तिथि एवं स्थान',
+  footerFreeEntryNote: 'निःशुल्क ऑनलाइन पंजीकरण · मौके पर कोई प्रवेश नहीं',
 
   pdfSubtitle: 'आधिकारिक प्रतिभागी पंजीकरण रसीद',
   pdfUniqueIdLabel: 'विशिष्ट पंजीकरण आईडी',

@@ -10,7 +10,7 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    background-color: #ffffff;
+    background-color: #fffdf7;
     color: #0f172a;
   }
 
@@ -23,19 +23,83 @@
   }
 }
 
-/* Subtle carnival bunting stripe hairline */
+/* Harmonious 6-colour carnival bunting stripe */
 .carnival-ribbon {
   background-image: repeating-linear-gradient(
     90deg,
-    #f59e0b 0px,
-    #f59e0b 24px,
-    #e11d48 24px,
-    #e11d48 48px,
-    #0d9488 48px,
-    #0d9488 72px,
-    #2563eb 72px,
-    #2563eb 96px
+    #f43f5e 0px,
+    #f43f5e 22px,
+    #f59e0b 22px,
+    #f59e0b 44px,
+    #0d9488 44px,
+    #0d9488 66px,
+    #0284c7 66px,
+    #0284c7 88px,
+    #8b5cf6 88px,
+    #8b5cf6 110px,
+    #16a34a 110px,
+    #16a34a 132px
   );
+}
+
+/* Subtle GPU-composited carnival float and confetti animations */
+@keyframes carnival-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes carnival-float-slow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-2deg);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotate(2deg);
+  }
+}
+
+@keyframes carnival-twinkle {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) rotate(0deg) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-x, 14px), 78px, 0) rotate(220deg) scale(1);
+  }
+}
+
+.animate-carnival-float {
+  animation: carnival-float 5.2s ease-in-out infinite;
+}
+
+.animate-carnival-float-slow {
+  animation: carnival-float-slow 6.8s ease-in-out infinite;
+}
+
+.animate-carnival-twinkle {
+  animation: carnival-twinkle 3.6s ease-in-out infinite;
+}
+
+.animate-confetti-piece {
+  animation: confetti-fall 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

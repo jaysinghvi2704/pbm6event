@@ -31,6 +31,7 @@ import {
   formatReadableDate,
   formatTime12h,
 } from '../utils/eligibility';
+import { getEventTheme } from '../utils/illustrations';
 import { downloadRegistrationReceiptPdf } from '../utils/pdfReceipt';
 import { DobSelector } from './DobSelector';
 
@@ -57,20 +58,17 @@ export function RegistrationModal({
   const [submitting, setSubmitting] = useState(false);
   const [pdfDownloading, setPdfDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const [confirmation, setConfirmation] =
     useState<RegistrationConfirmation | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
 
   if (!event) return null;
 
-  const localizedTitle = getLocalizedEventName(event, lang);
-  const secondaryHeadline = getLocalizedSecondaryHeadline(event, lang);
-  const localizedDescription = getLocalizedEventDescription(event, lang);
-  const localizedVenue =
-    getLocalizedEventVenue(event, lang) ||
-    (lang === 'hi' ? 'श्री देवेन्द्र धाम' : 'Shri Devendra Dham');
-  const localizedPaintingThemes = getLocalizedPaintingThemes(event.painting_themes, lang);
-  const localizedRules = getLocalizedEventRules(event.rules || [], lang);
+  const theme = getEventTheme(event.id);
+  const isCapacityFull =
+    typeof event.capacity === 'number' &&
+    event.capacity > 0 &&
+    event.registration_count >= event.capacity;
 
   const eligibility = dob
     ? checkEventEligibility(event, dob, lang)
@@ -82,16 +80,20 @@ export function RegistrationModal({
       };
   const ageCalc = dob ? calculateAgeOnEventDate(dob, undefined, lang) : null;
 
-  const isCapacityFull =
-    typeof event.capacity === 'number' &&
-    event.capacity > 0 &&
-    event.registration_count >= event.capacity;
+  const localizedTitle = getLocalizedEventName(event, lang);
+  const secondaryHeadline = getLocalizedSecondaryHeadline(event, lang);
+  const localizedDescription = getLocalizedEventDescription(event, lang);
+  const localizedVenue = getLocalizedEventVenue(event, lang);
+  const localizedPaintingThemes = getLocalizedPaintingThemes(
+    event.painting_themes,
+    lang
+  );
+  const localizedRules = getLocalizedEventRules(event.rules || [], lang);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!event) return;
     setError(null);
-    setReviewNotice(null);
 
     if (!event.registration_open) {
       setError(t.errEventClosed);
@@ -186,13 +188,22 @@ export function RegistrationModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden my-0 sm:my-6 max-h-[92dvh] sm:max-h-[92vh] flex flex-col">
+      <div className="bg-[#FFFDF9] rounded-t-3xl sm:rounded-3xl max-w-3xl w-full border border-amber-200/80 shadow-2xl overflow-hidden my-0 sm:my-6 max-h-[92dvh] sm:max-h-[92vh] flex flex-col">
+        <div
+          className={`h-2 w-full bg-gradient-to-r ${theme.accentBar} shrink-0`}
+          aria-hidden="true"
+        />
         {/* Header */}
-        <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-100 flex items-start justify-between gap-3 sm:gap-4 shrink-0">
+        <div
+          className={`px-4 py-4 sm:px-6 sm:py-5 border-b border-amber-100 ${theme.modalAccentBg} flex items-start justify-between gap-3 sm:gap-4 shrink-0`}
+        >
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1">
-              <span className="font-mono font-semibold text-slate-700">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 mb-1">
+              <span className={`font-mono font-bold ${theme.eyebrowText}`}>
                 {event.id_prefix}
               </span>
               <span aria-hidden="true">·</span>
@@ -205,7 +216,7 @@ export function RegistrationModal({
               {localizedTitle}
             </h2>
             {secondaryHeadline && (
-              <p className="text-xs sm:text-sm font-medium text-rose-700 mt-0.5 break-words">
+              <p className={`text-xs sm:text-sm font-semibold mt-0.5 break-words ${theme.modalSubtext}`}>
                 {secondaryHeadline}
               </p>
             )}
@@ -215,7 +226,7 @@ export function RegistrationModal({
             type="button"
             onClick={onClose}
             aria-label={t.regModalCloseAria}
-            className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
+            className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 flex items-center justify-center rounded-xl text-slate-600 hover:bg-white/80 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -251,14 +262,14 @@ export function RegistrationModal({
             </div>
           ) : confirmation ? (
             <div className="space-y-6 py-2">
-              <div className="p-6 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white mx-auto flex items-center justify-center">
+              <div className="p-6 rounded-3xl bg-gradient-to-br from-emerald-50 via-teal-50/70 to-amber-50/60 border border-emerald-200 text-center space-y-3 shadow-xs">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white mx-auto flex items-center justify-center shadow-xs">
                   <CheckCircle2 className="w-7 h-7" />
                 </div>
-                <h3 className="font-display text-2xl font-bold text-slate-900">
+                <h3 className="font-display text-2xl font-extrabold text-slate-900">
                   {t.regConfirmedTitle}
                 </h3>
-                <p className="text-sm text-slate-600 max-w-md mx-auto">
+                <p className="text-sm text-slate-700 max-w-md mx-auto">
                   {confirmation.participant.participant_name}{' '}
                   {t.regConfirmedIsRegisteredFor}{' '}
                   <span className="font-semibold text-slate-900">
@@ -273,8 +284,8 @@ export function RegistrationModal({
                   .
                 </p>
 
-                <div className="inline-block max-w-full px-5 sm:px-6 py-3 rounded-2xl bg-white border border-emerald-300 mt-2">
-                  <span className="block text-[11px] font-medium text-slate-500">
+                <div className="inline-block max-w-full px-5 sm:px-6 py-3 rounded-2xl bg-white border-2 border-amber-300 mt-2 shadow-xs">
+                  <span className="block text-[11px] font-semibold text-amber-800">
                     {t.regUniqueIdLabel}
                   </span>
                   <span className="font-mono text-xl sm:text-2xl font-bold tracking-tight text-slate-900 break-all">
@@ -283,7 +294,7 @@ export function RegistrationModal({
                 </div>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4 text-sm bg-slate-50 rounded-2xl p-5 border border-slate-200">
+              <div className="grid sm:grid-cols-2 gap-4 text-sm bg-white rounded-2xl p-5 border border-amber-200/80 shadow-xs">
                 <div>
                   <span className="text-slate-500 block text-xs">
                     {t.regParticipantLabel}
@@ -324,7 +335,7 @@ export function RegistrationModal({
                   type="button"
                   disabled={pdfDownloading}
                   onClick={handleDownloadPdf}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 min-h-[44px] py-3 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 disabled:opacity-60 transition-colors cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 min-h-[46px] py-3 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
                 >
                   {pdfDownloading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -336,7 +347,7 @@ export function RegistrationModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-6 min-h-[44px] py-3 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="px-6 min-h-[46px] py-3 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   {t.backToEvents}
                 </button>
@@ -360,7 +371,7 @@ export function RegistrationModal({
               )}
 
               {/* 2. Event Date, Time & Venue */}
-              <div className="grid sm:grid-cols-2 gap-3 text-sm bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <div className="grid sm:grid-cols-2 gap-3 text-sm bg-white p-4 rounded-2xl border border-amber-200/80 shadow-xs">
                 <div className="flex items-start gap-2.5">
                   <Calendar className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
                   <div>
@@ -386,7 +397,7 @@ export function RegistrationModal({
                       </div>
                     </div>
                     <div className="flex items-start gap-2.5">
-                      <Clock className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                      <Clock className="w-4 h-4 text-sky-600 mt-0.5 shrink-0" />
                       <div>
                         <span className="block text-xs text-slate-500">
                           {t.quickViewCompetitionStartTime}
@@ -430,11 +441,11 @@ export function RegistrationModal({
                 event.id === 'fancy_dress' ||
                 event.id === 'smart_baby' ||
                 (typeof event.capacity === 'number' && event.capacity > 0)) && (
-                <div className="px-4 py-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-3 rounded-2xl bg-emerald-50/75 border border-emerald-200 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong className="text-emerald-900">{t.regFreeBannerFree}</strong> ·{' '}
                     {t.regFreeBannerDetailsPrefix}{' '}
-                    <span className="font-mono font-semibold">{event.id_prefix}</span>{' '}
+                    <span className="font-mono font-bold text-emerald-900">{event.id_prefix}</span>{' '}
                     {t.regFreeBannerDetailsSuffix}
                   </span>
                   {typeof event.capacity === 'number' && event.capacity > 0 && (
@@ -458,7 +469,7 @@ export function RegistrationModal({
                         key={cat.id}
                         className={`p-3 rounded-xl border text-xs ${
                           eligibility.matchingCategory?.id === cat.id
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-950 shadow-xs'
                             : 'bg-white border-slate-200 text-slate-700'
                         }`}
                       >
@@ -485,7 +496,7 @@ export function RegistrationModal({
                     {event.performance_categories.map((category) => (
                       <div
                         key={category}
-                        className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800"
+                        className="px-3.5 py-2.5 rounded-xl border border-sky-200/80 bg-sky-50/50 text-xs sm:text-sm font-medium text-slate-800"
                       >
                         {getLocalizedPerformanceCategory(category, lang)}
                       </div>
@@ -509,9 +520,9 @@ export function RegistrationModal({
                     {localizedPaintingThemes.map((item, idx) => (
                       <div
                         key={item.theme}
-                        className="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2"
+                        className="p-3.5 rounded-2xl border border-rose-200/70 bg-white space-y-2"
                       >
-                        <h4 className="font-display text-xs font-bold text-slate-900 uppercase tracking-wide">
+                        <h4 className="font-display text-xs font-bold text-rose-900 uppercase tracking-wide">
                           {idx + 1}. {item.theme}
                         </h4>
                         <ul className="space-y-1 text-xs text-slate-700 list-disc list-inside">
@@ -528,7 +539,7 @@ export function RegistrationModal({
               {/* 4. Event Rules & Guidelines */}
               <section
                 aria-labelledby="event-rules-heading"
-                className="p-4 sm:p-5 rounded-2xl bg-amber-50/45 border border-amber-200/80 space-y-3"
+                className="p-4 sm:p-5 rounded-2xl bg-amber-50/75 border border-amber-200 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3
@@ -538,7 +549,7 @@ export function RegistrationModal({
                     {t.quickViewRulesHeading}
                   </h3>
                   {localizedRules.length > 0 && (
-                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                    <span className="text-xs font-semibold text-amber-900 tabular-nums">
                       {localizedRules.length}{' '}
                       {localizedRules.length === 1
                         ? t.quickViewRuleSingular
@@ -556,7 +567,7 @@ export function RegistrationModal({
                       >
                         <span
                           aria-hidden="true"
-                          className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-white border border-amber-200 text-xs font-bold text-slate-800 shrink-0 mt-0.5 tabular-nums"
+                          className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-white border border-amber-300 text-xs font-bold text-amber-900 shrink-0 mt-0.5 tabular-nums"
                         >
                           {idx + 1}
                         </span>
@@ -580,10 +591,13 @@ export function RegistrationModal({
                 </div>
               )}
 
-              {/* Registration Form */}
-              <form onSubmit={handleSubmit} className="space-y-5 pt-2 border-t border-slate-200">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-display text-lg font-bold text-slate-900">
+              {/* Registration Form (Exact existing fields preserved) */}
+              <form
+                onSubmit={handleSubmit}
+                className="space-y-5 p-4 sm:p-5 rounded-2xl bg-white border border-amber-200/80 shadow-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-100">
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-slate-900">
                     {t.regFormHeading}
                   </h3>
                   {dob && (
@@ -603,7 +617,7 @@ export function RegistrationModal({
                   <div className="min-w-0 sm:col-span-2">
                     <label
                       htmlFor="reg-child-name"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
+                      className="block text-sm font-semibold text-slate-700 mb-1.5"
                     >
                       {t.regChildFullNameLabel} <span className="text-rose-600">*</span>
                     </label>
@@ -614,7 +628,7 @@ export function RegistrationModal({
                       value={participantName}
                       onChange={(e) => setParticipantName(e.target.value)}
                       placeholder={t.regChildFullNamePlaceholder}
-                      className="w-full min-w-0 px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
+                      className="w-full min-w-0 px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
                   </div>
 
@@ -633,7 +647,7 @@ export function RegistrationModal({
                   <div>
                     <label
                       htmlFor="reg-parent-name"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
+                      className="block text-sm font-semibold text-slate-700 mb-1.5"
                     >
                       {t.regParentNameLabel} <span className="text-rose-600">*</span>
                     </label>
@@ -644,14 +658,14 @@ export function RegistrationModal({
                       value={parentName}
                       onChange={(e) => setParentName(e.target.value)}
                       placeholder={t.regParentNamePlaceholder}
-                      className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
+                      className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="reg-parent-phone"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
+                      className="block text-sm font-semibold text-slate-700 mb-1.5"
                     >
                       {t.regParentPhoneLabel} <span className="text-rose-600">*</span>
                     </label>
@@ -663,14 +677,14 @@ export function RegistrationModal({
                       value={mobile}
                       onChange={(e) => setMobile(e.target.value)}
                       placeholder={t.regParentPhonePlaceholder}
-                      className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
+                      className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="reg-address"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
+                      className="block text-sm font-semibold text-slate-700 mb-1.5"
                     >
                       {t.regAddressLabel}
                     </label>
@@ -680,7 +694,7 @@ export function RegistrationModal({
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder={t.regAddressPlaceholder}
-                      className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
+                      className="w-full px-3.5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
                     />
                   </div>
                 </div>
@@ -698,14 +712,14 @@ export function RegistrationModal({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="w-full sm:w-auto px-5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                    className="w-full sm:w-auto px-5 min-h-[44px] py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     {t.cancelBtn}
                   </button>
                   <button
                     type="submit"
                     disabled={submitting || !event.registration_open || isCapacityFull}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-[44px] py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-[46px] py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 text-white text-sm font-semibold hover:from-rose-700 hover:to-orange-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
                   >
                     {submitting ? (
                       <>
